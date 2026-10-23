@@ -19,5 +19,5 @@ public interface GeraiRepository
 
     Optional<Gerai> findTopByOrderByIdDesc();
 
-    long countByStatusAktifTrue(); // dipakai DashboardService nanti
+    long countByStatusAktifTrue(); 
 }
