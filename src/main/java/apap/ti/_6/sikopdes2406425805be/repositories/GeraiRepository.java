@@ -4,6 +4,8 @@ import apap.ti._6.sikopdes2406425805be.models.Gerai;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.stereotype.Repository;
+import java.util.List;
+import org.springframework.data.domain.Sort;
 
 import java.util.Optional;
 
@@ -20,4 +22,6 @@ public interface GeraiRepository
     Optional<Gerai> findTopByOrderByIdDesc();
 
     long countByStatusAktifTrue(); 
+
+    List<Gerai> findByStatusAktif(Boolean statusAktif, Sort sort);
 }

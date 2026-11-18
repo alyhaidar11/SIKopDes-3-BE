@@ -13,6 +13,7 @@ import apap.ti._6.sikopdes2406425805be.models.Gerai;
 import apap.ti._6.sikopdes2406425805be.repositories.GeraiRepository;
 import apap.ti._6.sikopdes2406425805be.repositories.StokGeraiRepository;
 import apap.ti._6.sikopdes2406425805be.repositories.TransaksiPenjualanRepository;
+import apap.ti._6.sikopdes2406425805be.dto.gerai.GeraiInternalResponseDTO;
 import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -73,6 +74,22 @@ public class GeraiService {
     public GeraiDetailResponseDTO getDetail(String id) {
         Gerai gerai = getGeraiById(id);
         return buildDetail(gerai);
+    }
+
+    @Transactional(readOnly = true)
+    public List<GeraiInternalResponseDTO> getAllInternal(Boolean aktif) {
+        Sort sort = Sort.by(Sort.Direction.ASC, "id");
+        List<Gerai> daftar = (aktif == null)
+                ? geraiRepository.findAll(sort)
+                : geraiRepository.findByStatusAktif(aktif, sort);
+        return daftar.stream()
+                .map(GeraiInternalResponseDTO::fromEntity)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public GeraiInternalResponseDTO getDetailInternal(String id) {
+        return GeraiInternalResponseDTO.fromEntity(getGeraiById(id));
     }
 
     @Transactional
