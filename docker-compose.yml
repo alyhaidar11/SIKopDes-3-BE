@@ -1,7 +1,7 @@
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: sikopdes-postgres
+    container_name: sikd3-postgres
     restart: unless-stopped
 
     environment:

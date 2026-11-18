@@ -25,8 +25,8 @@ import java.util.Locale;
 @Service
 public class ProdukService {
 
-    private static final String ID_PREFIX = "PRD";
-    private static final int ID_DIGITS = 4; // PRD + 4 digit = 7 karakter
+    private static final String ID_PREFIX = "BRG";
+    private static final int ID_DIGITS = 4; 
 
     private final ProdukRepository produkRepository;
     private final StokGeraiRepository stokGeraiRepository;
