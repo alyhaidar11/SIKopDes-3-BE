@@ -12,6 +12,7 @@ import apap.ti._6.sikopdes2406425805be.exceptions.ResourceNotFoundException;
 import apap.ti._6.sikopdes2406425805be.models.Produk;
 import apap.ti._6.sikopdes2406425805be.repositories.ProdukRepository;
 import apap.ti._6.sikopdes2406425805be.repositories.StokGeraiRepository;
+import apap.ti._6.sikopdes2406425805be.dto.produk.ProdukInternalResponseDTO;
 import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -68,6 +69,22 @@ public class ProdukService {
     @Transactional(readOnly = true)
     public ProdukDetailResponseDTO getDetail(String id) {
         return buildDetail(getProdukById(id));
+    }
+
+    @Transactional(readOnly = true)
+    public List<ProdukInternalResponseDTO> getAllInternal(Boolean aktif) {
+        Sort sort = Sort.by(Sort.Direction.ASC, "id");
+        List<Produk> daftar = (aktif == null)
+                ? produkRepository.findAll(sort)
+                : produkRepository.findByStatusAktif(aktif, sort);
+        return daftar.stream()
+                .map(ProdukInternalResponseDTO::fromEntity)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public ProdukInternalResponseDTO getDetailInternal(String id) {
+        return ProdukInternalResponseDTO.fromEntity(getProdukById(id));
     }
 
     @Transactional
