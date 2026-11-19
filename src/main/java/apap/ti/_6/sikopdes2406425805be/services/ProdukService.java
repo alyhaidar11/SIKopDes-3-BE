@@ -18,7 +18,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
+import java.util.Comparator;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -85,6 +85,22 @@ public class ProdukService {
     @Transactional(readOnly = true)
     public ProdukInternalResponseDTO getDetailInternal(String id) {
         return ProdukInternalResponseDTO.fromEntity(getProdukById(id));
+    }
+
+    @Transactional(readOnly = true)
+    public List<ProdukInternalResponseDTO> getBatchInternal(List<String> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        List<String> uniqueIds = ids.stream()
+                .filter(id -> id != null && !id.isBlank())
+                .map(String::trim)
+                .distinct()
+                .toList();
+        return produkRepository.findAllById(uniqueIds).stream()
+                .sorted(Comparator.comparing(Produk::getId))
+                .map(ProdukInternalResponseDTO::fromEntity)
+                .toList();
     }
 
     @Transactional

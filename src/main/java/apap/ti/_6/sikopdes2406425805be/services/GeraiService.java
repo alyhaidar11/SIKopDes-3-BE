@@ -19,7 +19,8 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
+import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -90,6 +91,22 @@ public class GeraiService {
     @Transactional(readOnly = true)
     public GeraiInternalResponseDTO getDetailInternal(String id) {
         return GeraiInternalResponseDTO.fromEntity(getGeraiById(id));
+    }
+
+    @Transactional(readOnly = true)
+    public List<GeraiInternalResponseDTO> getBatchInternal(List<String> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        List<String> uniqueIds = ids.stream()
+                .filter(id -> id != null && !id.isBlank())
+                .map(String::trim)
+                .distinct()
+                .toList();
+        return geraiRepository.findAllById(uniqueIds).stream()
+                .sorted(Comparator.comparing(Gerai::getId))
+                .map(GeraiInternalResponseDTO::fromEntity)
+                .toList();
     }
 
     @Transactional

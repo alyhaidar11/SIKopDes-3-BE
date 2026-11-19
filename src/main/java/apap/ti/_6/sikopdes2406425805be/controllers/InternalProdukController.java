@@ -13,6 +13,11 @@ import apap.ti._6.sikopdes2406425805be.dto.common.ApiResponse;
 import apap.ti._6.sikopdes2406425805be.dto.produk.ProdukInternalResponseDTO;
 import apap.ti._6.sikopdes2406425805be.services.ProdukService;
 
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import jakarta.validation.Valid;
+import apap.ti._6.sikopdes2406425805be.dto.common.BatchIdsRequestDTO;
+
 @RestController
 @RequestMapping("/api/internal/produk")
 public class InternalProdukController {
@@ -34,5 +39,12 @@ public class InternalProdukController {
     public ResponseEntity<ApiResponse<ProdukInternalResponseDTO>> getDetail(@PathVariable String id) {
         return ResponseEntity.ok(
                 ApiResponse.ok("Detail produk berhasil diambil", produkService.getDetailInternal(id)));
+    }
+
+    @PostMapping("/batch")
+    public ResponseEntity<ApiResponse<List<ProdukInternalResponseDTO>>> getBatch(
+            @Valid @RequestBody BatchIdsRequestDTO request) {
+        return ResponseEntity.ok(
+                ApiResponse.ok("Daftar produk berhasil diambil", produkService.getBatchInternal(request.ids())));
     }
 }
