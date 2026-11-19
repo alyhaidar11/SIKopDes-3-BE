@@ -42,17 +42,18 @@ public class MutasiStok {
     @Column(length = 500, updatable = false)
     private String keterangan;
 
+    @Column(length = 100, updatable = false)
+    private String dicatatOleh;
+
     @Column(nullable = false, updatable = false)
     private LocalDateTime tanggalMutasi;
 
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
-    // Constructor kosong, dibutuhkan oleh JPA
     public MutasiStok() {
     }
 
-    // Mengisi timestamp otomatis ketika data dibuat
     @PrePersist
     protected void onCreate() {
         LocalDateTime now = LocalDateTime.now();
@@ -60,21 +61,19 @@ public class MutasiStok {
         this.createdAt = now;
     }
 
-    // Enum untuk jenis mutasi
     public enum JenisMutasi {
         MASUK,
         KELUAR,
         PENYESUAIAN
     }
 
-    // Enum untuk sumber mutasi
     public enum SumberMutasi {
         MANUAL,
         PENJUALAN,
-        PEMBATALAN_PENJUALAN
+        PEMBATALAN_PENJUALAN,
+        PENGIRIMAN_GUDANG
     }
 
-    // Getters dan setters
     public String getId() {
         return id;
     }
@@ -161,6 +160,14 @@ public class MutasiStok {
 
     public LocalDateTime getCreatedAt() {
         return createdAt;
+    }
+
+    public String getDicatatOleh() {
+        return dicatatOleh;
+    }
+
+    public void setDicatatOleh(String dicatatOleh) {
+        this.dicatatOleh = dicatatOleh;
     }
 }
 

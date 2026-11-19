@@ -21,6 +21,8 @@ public interface MutasiStokRepository
 
     List<MutasiStok> findByReferensiId(String referensiId);
 
+    Optional<MutasiStok> findFirstByReferensiIdAndSumber(String referensiId, MutasiStok.SumberMutasi sumber);
+
     List<MutasiStok> findByGerai_IdAndProduk_Id(String geraiId, String produkId);
 
     Optional<MutasiStok> findTopByOrderByIdDesc();

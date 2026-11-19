@@ -15,6 +15,8 @@ import apap.ti._6.sikopdes2406425805be.models.Produk;
 import apap.ti._6.sikopdes2406425805be.models.StokGerai;
 import apap.ti._6.sikopdes2406425805be.repositories.MutasiStokRepository;
 import apap.ti._6.sikopdes2406425805be.repositories.StokGeraiRepository;
+import apap.ti._6.sikopdes2406425805be.dto.mutasistok.PenerimaanStokRequestDTO;
+import apap.ti._6.sikopdes2406425805be.dto.mutasistok.PenerimaanStokResponseDTO;
 import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -32,7 +34,8 @@ public class StokService {
 
     private static final String STOK_ID_PREFIX = "STK";
     private static final String MUTASI_ID_PREFIX = "MTS";
-    private static final int ID_DIGITS = 4; 
+    private static final int ID_DIGITS = 4;
+    private static final String DICATAT_OLEH_SISTEM = "SISTEM";
 
     private final StokGeraiRepository stokGeraiRepository;
     private final MutasiStokRepository mutasiStokRepository;
@@ -173,9 +176,6 @@ public class StokService {
                 JenisMutasi.KELUAR, jumlah, SumberMutasi.MANUAL, null, keterangan);
     }
 
-    // ------------------------------------------------------------------
-    // PENYESUAIAN: stokFisikAktual menggantikan saldo sistem
-    // ------------------------------------------------------------------
     private MutasiStok prosesPenyesuaian(MutasiStokCreateRequestDTO req, String keterangan) {
         Integer aktual = req.getStokFisikAktual();
         if (aktual == null || aktual < 0) {
@@ -251,6 +251,43 @@ public class StokService {
                 "Pembatalan transaksi " + transaksiId);
     }
 
+    public record PenerimaanResult(PenerimaanStokResponseDTO mutasi, boolean baru) {}
+
+    @Transactional
+    public PenerimaanResult catatPenerimaanGudang(PenerimaanStokRequestDTO req) {
+        String referensiId = req.referensiId().trim();
+
+        Optional<MutasiStok> sudahAda = cariPenerimaan(referensiId);
+        if (sudahAda.isPresent()) {
+            return new PenerimaanResult(PenerimaanStokResponseDTO.fromEntity(sudahAda.get()), false);
+        }
+
+        Gerai gerai = geraiService.getGeraiAktifById(req.geraiId().trim());       
+        Produk produk = produkService.getProdukAktifById(req.produkId().trim());  
+
+        Optional<StokGerai> stok = cariStokDenganLock(gerai, produk);
+
+        sudahAda = cariPenerimaan(referensiId);
+        if (sudahAda.isPresent()) {
+            return new PenerimaanResult(PenerimaanStokResponseDTO.fromEntity(sudahAda.get()), false);
+        }
+
+        int sebelum = stok.map(StokGerai::getJumlah).orElse(0);
+        MutasiStok mutasi = catatPerubahan(gerai, produk, stok, sebelum + req.jumlah(),
+                JenisMutasi.MASUK, req.jumlah(), SumberMutasi.PENGIRIMAN_GUDANG,
+                referensiId, normalize(req.keterangan()), DICATAT_OLEH_SISTEM);
+
+        return new PenerimaanResult(PenerimaanStokResponseDTO.fromEntity(mutasi), true);
+    }
+
+    private Optional<MutasiStok> cariPenerimaan(String referensiId) {
+        return mutasiStokRepository.findFirstByReferensiIdAndSumber(
+                referensiId, SumberMutasi.PENGIRIMAN_GUDANG);
+    }
+
+        // Overload lama (9 parameter): dicatatOleh dikosongkan.
+    // Dipakai prosesMasuk, prosesKeluar, prosesPenyesuaian, penjualan, dan pembatalan
+    // supaya pemanggil lama tidak perlu diubah.
     private MutasiStok catatPerubahan(
             Gerai gerai,
             Produk produk,
@@ -261,6 +298,21 @@ public class StokService {
             SumberMutasi sumber,
             String referensiId,
             String keterangan) {
+        return catatPerubahan(gerai, produk, stokAda, stokSesudah,
+                jenis, jumlah, sumber, referensiId, keterangan, null);
+    }
+
+    private MutasiStok catatPerubahan(
+            Gerai gerai,
+            Produk produk,
+            Optional<StokGerai> stokAda,
+            int stokSesudah,
+            JenisMutasi jenis,
+            int jumlah,
+            SumberMutasi sumber,
+            String referensiId,
+            String keterangan,
+            String dicatatOleh) {
 
         int stokSebelum = stokAda.map(StokGerai::getJumlah).orElse(0);
 
@@ -287,6 +339,7 @@ public class StokService {
         mutasi.setSumber(sumber);
         mutasi.setReferensiId(referensiId);
         mutasi.setKeterangan(keterangan);
+        mutasi.setDicatatOleh(dicatatOleh);
 
         return mutasiStokRepository.save(mutasi);
     }
