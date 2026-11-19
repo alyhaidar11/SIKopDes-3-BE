@@ -18,6 +18,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import jakarta.validation.Valid;
 import apap.ti._6.sikopdes2406425805be.dto.common.BatchIdsRequestDTO;
 
+
+
 @RestController
 @RequestMapping("/api/internal/gerai")
 public class InternalGeraiController {

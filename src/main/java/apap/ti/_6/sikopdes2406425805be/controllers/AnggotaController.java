@@ -7,11 +7,14 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import apap.ti._6.sikopdes2406425805be.security.RequireRole;
+import apap.ti._6.sikopdes2406425805be.security.Role;
 
 import java.util.List;
 
 @RestController
 @RequestMapping("/api/anggota")
+@RequireRole({Role.ADMIN, Role.PENGURUS, Role.KASIR})
 public class AnggotaController {
 
     private final AnggotaService anggotaService;

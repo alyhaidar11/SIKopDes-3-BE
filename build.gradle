@@ -36,6 +36,7 @@ dependencies {
 	testCompileOnly 'org.projectlombok:lombok'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 	testAnnotationProcessor 'org.projectlombok:lombok'
+	implementation 'com.nimbusds:nimbus-jose-jwt:10.5'
 }
 
 tasks.named('test') {

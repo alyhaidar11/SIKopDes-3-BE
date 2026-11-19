@@ -23,6 +23,13 @@ import org.springframework.web.bind.annotation.RestController;
 import java.time.LocalDate;
 import java.util.List;
 
+import apap.ti._6.sikopdes2406425805be.security.RequireRole;
+import apap.ti._6.sikopdes2406425805be.security.Role;
+import org.springframework.web.bind.annotation.RequestAttribute;
+import apap.ti._6.sikopdes2406425805be.security.AuthUser;
+
+
+
 @RestController
 @RequestMapping("/api/penjualan")
 public class PenjualanController {
@@ -37,8 +44,10 @@ public class PenjualanController {
         this.statistikService = statistikService;
     }
 
+    @RequireRole({Role.ADMIN, Role.PENGURUS, Role.KASIR})
     @GetMapping
     public ResponseEntity<List<PenjualanResponseDTO>> getAll(
+            @RequestAttribute(AuthUser.REQUEST_ATTRIBUTE) AuthUser user,
             @RequestParam(required = false) String geraiId,
             @RequestParam(required = false) String status,
             @RequestParam(required = false)
@@ -49,9 +58,10 @@ public class PenjualanController {
             @RequestParam(required = false) Long maxTotal,
             @RequestParam(required = false) String search) {
         return ResponseEntity.ok(penjualanService.getAll(
-                geraiId, status, startDate, endDate, minTotal, maxTotal, search));
+                user.scopeGerai(geraiId), status, startDate, endDate, minTotal, maxTotal, search));
     }
 
+    @RequireRole({Role.ADMIN, Role.PENGURUS})
     @GetMapping("/statistik")
     public ResponseEntity<PenjualanStatistikResponseDTO> getStatistik(
             @RequestParam(required = false) String period,
@@ -60,17 +70,22 @@ public class PenjualanController {
         return ResponseEntity.ok(statistikService.getStatistik(period, year, geraiId));
     }
 
+    @RequireRole({Role.ADMIN, Role.PENGURUS, Role.KASIR})
     @GetMapping("/{id}")
     public ResponseEntity<PenjualanDetailResponseDTO> getDetail(@PathVariable String id) {
         return ResponseEntity.ok(penjualanService.getDetail(id));
     }
 
+    @RequireRole({Role.ADMIN, Role.KASIR})
     @PostMapping
     public ResponseEntity<PenjualanDetailResponseDTO> checkout(
+            @RequestAttribute(AuthUser.REQUEST_ATTRIBUTE) AuthUser user,
             @Valid @RequestBody PenjualanCreateRequestDTO request) {
+        user.requireGerai(request.getGeraiId());
         return ResponseEntity.status(HttpStatus.CREATED).body(penjualanService.checkout(request));
     }
 
+    @RequireRole({Role.ADMIN, Role.PENGURUS, Role.KASIR})
     @PutMapping("/{id}/batal")
     public ResponseEntity<PenjualanDetailResponseDTO> batal(
             @PathVariable String id,

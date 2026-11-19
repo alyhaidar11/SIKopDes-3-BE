@@ -17,11 +17,14 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import apap.ti._6.sikopdes2406425805be.security.RequireRole;
+import apap.ti._6.sikopdes2406425805be.security.Role;
 
 import java.util.List;
 
 @RestController
 @RequestMapping("/api/gerai")
+@RequireRole({Role.ADMIN, Role.PENGURUS, Role.KASIR})
 public class GeraiController {
 
     private final GeraiService geraiService;
@@ -42,12 +45,14 @@ public class GeraiController {
         return ResponseEntity.ok(geraiService.getDetail(id));
     }
 
+    @RequireRole({Role.ADMIN, Role.PENGURUS})
     @PostMapping("/create")
     public ResponseEntity<GeraiDetailResponseDTO> create(
             @Valid @RequestBody GeraiCreateRequestDTO request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(geraiService.create(request));
     }
 
+    @RequireRole({Role.ADMIN, Role.PENGURUS})
     @PutMapping("/{id}/update")
     public ResponseEntity<GeraiDetailResponseDTO> update(
             @PathVariable String id,
@@ -55,6 +60,7 @@ public class GeraiController {
         return ResponseEntity.ok(geraiService.update(id, request));
     }
 
+    @RequireRole({Role.ADMIN, Role.PENGURUS})
     @DeleteMapping("/{id}")
     public ResponseEntity<GeraiResponseDTO> nonaktifkan(@PathVariable String id) {
         return ResponseEntity.ok(geraiService.nonaktifkan(id));
