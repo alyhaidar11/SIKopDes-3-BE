@@ -1,7 +1,18 @@
 package apap.ti._6.sikopdes2406425805be.services;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
 import apap.ti._6.sikopdes2406425805be.dto.produk.ProdukCreateRequestDTO;
 import apap.ti._6.sikopdes2406425805be.dto.produk.ProdukDetailResponseDTO;
+import apap.ti._6.sikopdes2406425805be.dto.produk.ProdukInternalResponseDTO;
 import apap.ti._6.sikopdes2406425805be.dto.produk.ProdukResponseDTO;
 import apap.ti._6.sikopdes2406425805be.dto.produk.ProdukUpdateRequestDTO;
 import apap.ti._6.sikopdes2406425805be.dto.stok.StokGeraiResponseDTO;
@@ -12,16 +23,8 @@ import apap.ti._6.sikopdes2406425805be.exceptions.ResourceNotFoundException;
 import apap.ti._6.sikopdes2406425805be.models.Produk;
 import apap.ti._6.sikopdes2406425805be.repositories.ProdukRepository;
 import apap.ti._6.sikopdes2406425805be.repositories.StokGeraiRepository;
-import apap.ti._6.sikopdes2406425805be.dto.produk.ProdukInternalResponseDTO;
+import apap.ti._6.sikopdes2406425805be.models.StokGerai;
 import jakarta.persistence.criteria.Predicate;
-import org.springframework.data.domain.Sort;
-import org.springframework.data.jpa.domain.Specification;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import java.util.Comparator;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
 
 @Service
 public class ProdukService {
@@ -67,8 +70,8 @@ public class ProdukService {
     }
 
     @Transactional(readOnly = true)
-    public ProdukDetailResponseDTO getDetail(String id) {
-        return buildDetail(getProdukById(id));
+    public ProdukDetailResponseDTO getDetail(String id, String geraiId) {
+        return buildDetail(getProdukById(id), geraiId);
     }
 
     @Transactional(readOnly = true)
@@ -116,7 +119,7 @@ public class ProdukService {
         request.setNama(request.getNama().trim());
 
         Produk saved = produkRepository.save(request.toEntity(generateId()));
-        return buildDetail(saved);
+        return buildDetail(saved, null); 
     }
 
     @Transactional
@@ -132,7 +135,7 @@ public class ProdukService {
         request.setNama(request.getNama().trim());
         request.applyTo(produk);
 
-        return buildDetail(produkRepository.save(produk));
+        return buildDetail(produkRepository.save(produk), null);
     }
 
     @Transactional
@@ -163,13 +166,14 @@ public class ProdukService {
         return produk;
     }
 
-    private ProdukDetailResponseDTO buildDetail(Produk produk) {
-        List<StokGeraiResponseDTO> daftarStok = stokGeraiRepository
-                .findByProduk_IdOrderByGerai_NamaAsc(produk.getId())
-                .stream()
+    private ProdukDetailResponseDTO buildDetail(Produk produk, String geraiId) {
+        List<StokGerai> stok = (geraiId == null || geraiId.isBlank())
+                ? stokGeraiRepository.findByProduk_IdOrderByGerai_NamaAsc(produk.getId())
+                : stokGeraiRepository.findByProduk_IdAndGerai_IdOrderByGerai_NamaAsc(produk.getId(), geraiId);
+
+        List<StokGeraiResponseDTO> daftarStok = stok.stream()
                 .map(StokGeraiResponseDTO::fromEntity)
                 .toList();
-
         return ProdukDetailResponseDTO.fromEntity(produk, daftarStok);
     }
 

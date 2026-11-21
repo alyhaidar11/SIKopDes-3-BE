@@ -25,6 +25,8 @@ public interface StokGeraiRepository
 
     @EntityGraph(attributePaths = {"gerai", "produk"})
     List<StokGerai> findByProduk_IdOrderByGerai_NamaAsc(String produkId);
+    
+    List<StokGerai> findByProduk_IdAndGerai_IdOrderByGerai_NamaAsc(String produkId, String geraiId);
 
     Optional<StokGerai> findByGerai_IdAndProduk_Id(String geraiId, String produkId);
 

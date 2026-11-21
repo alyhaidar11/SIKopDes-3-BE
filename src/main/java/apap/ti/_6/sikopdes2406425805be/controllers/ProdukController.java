@@ -17,6 +17,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.RequestAttribute;
+import apap.ti._6.sikopdes2406425805be.security.AuthUser;
 
 import apap.ti._6.sikopdes2406425805be.security.RequireRole;
 import apap.ti._6.sikopdes2406425805be.security.Role;
@@ -42,8 +44,10 @@ public class ProdukController {
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<ProdukDetailResponseDTO> getDetail(@PathVariable String id) {
-        return ResponseEntity.ok(produkService.getDetail(id));
+    public ResponseEntity<ProdukDetailResponseDTO> getDetail(
+            @RequestAttribute(AuthUser.REQUEST_ATTRIBUTE) AuthUser user,
+            @PathVariable String id) {
+        return ResponseEntity.ok(produkService.getDetail(id, user.scopeGerai(null)));
     }
 
     @RequireRole({Role.ADMIN, Role.PENGURUS})
