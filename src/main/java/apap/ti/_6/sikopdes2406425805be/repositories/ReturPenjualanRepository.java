@@ -1,0 +1,39 @@
+package apap.ti._6.sikopdes2406425805be.repositories;
+
+import apap.ti._6.sikopdes2406425805be.models.ReturPenjualan;
+import apap.ti._6.sikopdes2406425805be.models.ReturPenjualan.StatusRetur;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
+
+import java.time.LocalDateTime;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+
+@Repository
+public interface ReturPenjualanRepository
+        extends JpaRepository<ReturPenjualan, String>, JpaSpecificationExecutor<ReturPenjualan> {
+
+    List<ReturPenjualan> findByTransaksiIdOrderByTanggalReturDesc(String transaksiId);
+
+    boolean existsByTransaksiIdAndStatusIn(String transaksiId, Collection<StatusRetur> statuses);
+
+    long countByStatus(StatusRetur status);
+
+    @Query("select max(r.id) from ReturPenjualan r")
+    Optional<String> findMaxId();
+
+    @Query("""
+            select count(r), coalesce(sum(r.totalRefund), 0)
+            from ReturPenjualan r
+            where r.status = :status
+              and r.tanggalRetur >= :start and r.tanggalRetur < :end
+            """)
+    List<Object[]> countAndSumByStatusBetween(
+            @Param("status") StatusRetur status,
+            @Param("start") LocalDateTime start,
+            @Param("end") LocalDateTime end);
+}

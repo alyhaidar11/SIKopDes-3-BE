@@ -10,16 +10,20 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import apap.ti._6.sikopdes2406425805be.models.Gerai;
+import apap.ti._6.sikopdes2406425805be.models.PengaturanRetur;
 import apap.ti._6.sikopdes2406425805be.models.Produk;
 import apap.ti._6.sikopdes2406425805be.models.StokGerai;
 import apap.ti._6.sikopdes2406425805be.repositories.GeraiRepository;
 import apap.ti._6.sikopdes2406425805be.repositories.ProdukRepository;
 import apap.ti._6.sikopdes2406425805be.repositories.StokGeraiRepository;
+import apap.ti._6.sikopdes2406425805be.repositories.PengaturanReturRepository;
+import apap.ti._6.sikopdes2406425805be.models.PengaturanRetur;
 
 @Component
 public class DataSeeder implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(DataSeeder.class);
+    
 
     private record GeraiSeed(String id, String kode, String nama, String alamat,
                              double latitude, double longitude) {}
@@ -58,13 +62,18 @@ public class DataSeeder implements ApplicationRunner {
     private final GeraiRepository geraiRepository;
     private final ProdukRepository produkRepository;
     private final StokGeraiRepository stokGeraiRepository;
+    private final PengaturanReturRepository pengaturanReturRepository;
 
-    public DataSeeder(GeraiRepository geraiRepository,
-                      ProdukRepository produkRepository,
-                      StokGeraiRepository stokGeraiRepository) {
+    public DataSeeder(
+            GeraiRepository geraiRepository,
+            ProdukRepository produkRepository,
+            StokGeraiRepository stokGeraiRepository,
+            PengaturanReturRepository pengaturanReturRepository) {
+
         this.geraiRepository = geraiRepository;
         this.produkRepository = produkRepository;
         this.stokGeraiRepository = stokGeraiRepository;
+        this.pengaturanReturRepository = pengaturanReturRepository;
     }
 
     @Override
@@ -73,10 +82,15 @@ public class DataSeeder implements ApplicationRunner {
         int gerai = seedGerai();
         int produk = seedProduk();
         int stok = seedStok();
-        if (gerai + produk + stok == 0) {
+        int pengaturanRetur = seedPengaturanRetur();
+
+        if (gerai + produk + stok + pengaturanRetur == 0) {
             log.info("[Seeder KD3] Data sudah ada, seeder dilewati.");
         } else {
-            log.info("[Seeder KD3] Selesai: {} gerai, {} produk, {} stok gerai dibuat.", gerai, produk, stok);
+            log.info(
+                "[Seeder KD3] Selesai: {} gerai, {} produk, {} stok gerai, {} pengaturan retur dibuat.",
+                gerai, produk, stok, pengaturanRetur
+            );
         }
     }
 
@@ -146,5 +160,15 @@ public class DataSeeder implements ApplicationRunner {
             }
         }
         return dibuat;
+    }
+
+    private int seedPengaturanRetur() {
+        if (pengaturanReturRepository.count() == 0) {
+            PengaturanRetur p = new PengaturanRetur();
+            p.setDiubahOleh("SISTEM");
+            pengaturanReturRepository.save(p);
+            return 1;
+        }
+        return 0;
     }
 }
