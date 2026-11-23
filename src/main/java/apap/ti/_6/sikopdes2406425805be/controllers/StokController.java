@@ -62,6 +62,7 @@ public class StokController {
             @RequestAttribute(AuthUser.REQUEST_ATTRIBUTE) AuthUser user,
             @Valid @RequestBody MutasiStokCreateRequestDTO request) {
         user.requireGerai(request.getGeraiId());
-        return ResponseEntity.status(HttpStatus.CREATED).body(stokService.catatMutasi(request));
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(stokService.catatMutasi(request, user.username()));
     }
-}
+    }

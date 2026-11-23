@@ -123,22 +123,25 @@ public class StokService {
     }
 
     @Transactional
-    public MutasiStokResponseDTO catatMutasi(MutasiStokCreateRequestDTO request) {
+    public MutasiStokResponseDTO catatMutasi(MutasiStokCreateRequestDTO request, String dicatatOleh) {
         if (request.getJenis() == null) {
             throw new BadRequestException("Jenis mutasi wajib diisi");
         }
         String keterangan = normalize(request.getKeterangan());
 
         MutasiStok mutasi = switch (request.getJenis()) {
-            case MASUK -> prosesMasuk(request, keterangan);
-            case KELUAR -> prosesKeluar(request, keterangan);
-            case PENYESUAIAN -> prosesPenyesuaian(request, keterangan);
-        };
+        case MASUK -> prosesMasuk(request, keterangan, dicatatOleh);
+        case KELUAR -> prosesKeluar(request, keterangan, dicatatOleh);
+        case PENYESUAIAN -> prosesPenyesuaian(request, keterangan, dicatatOleh);
+    };
 
         return MutasiStokResponseDTO.fromEntity(mutasi);
     }
 
-    private MutasiStok prosesMasuk(MutasiStokCreateRequestDTO req, String keterangan) {
+    private MutasiStok prosesMasuk(
+        MutasiStokCreateRequestDTO req,
+        String keterangan,
+        String dicatatOleh) {
         int jumlah = requirePositive(req.getJumlah(), "Jumlah");
 
         Gerai gerai = geraiService.getGeraiAktifById(req.getGeraiId());
@@ -148,10 +151,13 @@ public class StokService {
         int sebelum = stok.map(StokGerai::getJumlah).orElse(0);
 
         return catatPerubahan(gerai, produk, stok, sebelum + jumlah,
-                JenisMutasi.MASUK, jumlah, SumberMutasi.MANUAL, null, keterangan);
+                JenisMutasi.MASUK, jumlah, SumberMutasi.MANUAL, null, keterangan, dicatatOleh);
     }
 
-    private MutasiStok prosesKeluar(MutasiStokCreateRequestDTO req, String keterangan) {
+    private MutasiStok prosesKeluar(
+        MutasiStokCreateRequestDTO req,
+        String keterangan,
+        String dicatatOleh) {
         int jumlah = requirePositive(req.getJumlah(), "Jumlah");
         if (keterangan == null) {
             throw new BadRequestException("Keterangan wajib diisi untuk mutasi KELUAR");
@@ -177,10 +183,14 @@ public class StokService {
         }
 
         return catatPerubahan(gerai, produk, stok, sebelum - jumlah,
-                JenisMutasi.KELUAR, jumlah, SumberMutasi.MANUAL, null, keterangan);
+                JenisMutasi.KELUAR, jumlah, SumberMutasi.MANUAL, null, keterangan, dicatatOleh);
+
     }
 
-    private MutasiStok prosesPenyesuaian(MutasiStokCreateRequestDTO req, String keterangan) {
+    private MutasiStok prosesPenyesuaian(
+        MutasiStokCreateRequestDTO req,
+        String keterangan,
+        String dicatatOleh) {
         Integer aktual = req.getStokFisikAktual();
         if (aktual == null || aktual < 0) {
             throw new BadRequestException("Stok fisik aktual wajib diisi dan minimal 0");
@@ -216,7 +226,7 @@ public class StokService {
         int selisih = Math.abs(aktual - saldo);
 
         return catatPerubahan(gerai, produk, stok, aktual,
-                JenisMutasi.PENYESUAIAN, selisih, SumberMutasi.MANUAL, null, keterangan);
+                JenisMutasi.PENYESUAIAN, selisih, SumberMutasi.MANUAL, null, keterangan, dicatatOleh);
     }
 
     @Transactional(readOnly = true)
@@ -289,9 +299,6 @@ public class StokService {
                 referensiId, SumberMutasi.PENGIRIMAN_GUDANG);
     }
 
-        // Overload lama (9 parameter): dicatatOleh dikosongkan.
-    // Dipakai prosesMasuk, prosesKeluar, prosesPenyesuaian, penjualan, dan pembatalan
-    // supaya pemanggil lama tidak perlu diubah.
     private MutasiStok catatPerubahan(
             Gerai gerai,
             Produk produk,
