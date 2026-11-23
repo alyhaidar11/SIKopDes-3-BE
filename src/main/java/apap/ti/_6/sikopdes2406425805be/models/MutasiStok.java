@@ -71,7 +71,8 @@ public class MutasiStok {
         MANUAL,
         PENJUALAN,
         PEMBATALAN_PENJUALAN,
-        PENGIRIMAN_GUDANG
+        PENGIRIMAN_GUDANG,
+        RETUR_PENJUALAN
     }
 
     public String getId() {

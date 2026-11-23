@@ -25,6 +25,7 @@ public class MutasiStokResponseDTO {
     private SumberMutasi sumber;
     private String referensiId;
     private String keterangan;
+    private String dicatatOleh;
 
     public MutasiStokResponseDTO() {
     }
@@ -42,7 +43,8 @@ public class MutasiStokResponseDTO {
             Integer stokSesudah,
             SumberMutasi sumber,
             String referensiId,
-            String keterangan) {
+            String keterangan,
+            String dicatatOleh) {
         this.id = id;
         this.tanggalMutasi = tanggalMutasi;
         this.kodeGerai = kodeGerai;
@@ -56,11 +58,9 @@ public class MutasiStokResponseDTO {
         this.sumber = sumber;
         this.referensiId = referensiId;
         this.keterangan = keterangan;
+        this.dicatatOleh = dicatatOleh;
     }
 
-    // Mapper dari entity ke DTO.
-    // Relasi gerai dan produk bersifat LAZY, jadi dipanggil di dalam transaksi
-    // (@Transactional) atau gunakan JOIN FETCH di repository.
     public static MutasiStokResponseDTO fromEntity(MutasiStok mutasi) {
         return new MutasiStokResponseDTO(
                 mutasi.getId(),
@@ -75,7 +75,8 @@ public class MutasiStokResponseDTO {
                 mutasi.getStokSesudah(),
                 mutasi.getSumber(),
                 mutasi.getReferensiId(),
-                mutasi.getKeterangan());
+                mutasi.getKeterangan(),
+                mutasi.getDicatatOleh());
     }
 
     public String getId() {
@@ -180,5 +181,13 @@ public class MutasiStokResponseDTO {
 
     public void setKeterangan(String keterangan) {
         this.keterangan = keterangan;
+    }
+
+    public String getDicatatOleh() {
+    return dicatatOleh;
+    }
+
+    public void setDicatatOleh(String dicatatOleh) {
+        this.dicatatOleh = dicatatOleh;
     }
 }

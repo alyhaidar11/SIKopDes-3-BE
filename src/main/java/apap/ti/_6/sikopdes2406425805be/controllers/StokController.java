@@ -47,12 +47,14 @@ public class StokController {
             @RequestParam(required = false) String geraiId,
             @RequestParam(required = false) String produkId,
             @RequestParam(required = false) String jenis,
+            @RequestParam(required = false) String sumber,
             @RequestParam(required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
             @RequestParam(required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
         return ResponseEntity.ok(
-                stokService.getRiwayatMutasi(user.scopeGerai(geraiId), produkId, jenis, startDate, endDate));
+                stokService.getRiwayatMutasi(
+                        user.scopeGerai(geraiId), produkId, jenis, sumber, startDate, endDate));
     }
 
     @PostMapping("/api/mutasi-stok")

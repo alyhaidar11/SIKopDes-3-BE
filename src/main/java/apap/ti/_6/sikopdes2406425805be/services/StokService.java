@@ -77,10 +77,12 @@ public class StokService {
             String geraiId,
             String produkId,
             String jenis,
+            String sumber,
             LocalDate startDate,
             LocalDate endDate) {
 
         JenisMutasi jenisFilter = parseJenis(jenis);
+        SumberMutasi sumberFilter = parseSumber(sumber);
 
         if (startDate != null && endDate != null && startDate.isAfter(endDate)) {
             throw new BadRequestException("startDate tidak boleh setelah endDate");
@@ -97,7 +99,9 @@ public class StokService {
             if (jenisFilter != null) {
                 predicates.add(cb.equal(root.get("jenis"), jenisFilter));
             }
-            // inclusive: startDate 00:00:00 s.d. sebelum hari setelah endDate
+            if (sumberFilter != null) {
+                predicates.add(cb.equal(root.get("sumber"), sumberFilter));
+            }
             if (startDate != null) {
                 predicates.add(cb.greaterThanOrEqualTo(
                         root.get("tanggalMutasi"), startDate.atStartOfDay()));
@@ -373,6 +377,20 @@ public class StokService {
         } catch (IllegalArgumentException e) {
             throw new BadRequestException(
                     "Jenis mutasi tidak valid: " + jenis + ". Gunakan MASUK, KELUAR, atau PENYESUAIAN");
+        }
+    }
+
+    private SumberMutasi parseSumber(String sumber) {
+        if (!hasText(sumber)) {
+            return null;
+        }
+        try {
+            return SumberMutasi.valueOf(sumber.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestException(
+                    "Sumber mutasi tidak valid: " + sumber
+                    + ". Gunakan MANUAL, PENJUALAN, PEMBATALAN_PENJUALAN, "
+                    + "PENGIRIMAN_GUDANG, atau RETUR_PENJUALAN");
         }
     }
 
