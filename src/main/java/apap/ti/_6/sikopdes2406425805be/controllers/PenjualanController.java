@@ -74,10 +74,12 @@ public class PenjualanController {
         return ResponseEntity.ok(statistikService.getStatistik(period, year, geraiId));
     }
 
-    @RequireRole({Role.ADMIN, Role.PENGURUS, Role.KASIR})
+    @RequireRole({Role.ADMIN, Role.PENGURUS, Role.KASIR, Role.ANGGOTA})
     @GetMapping("/{id}")
-    public ResponseEntity<PenjualanDetailResponseDTO> getDetail(@PathVariable String id) {
-        return ResponseEntity.ok(penjualanService.getDetail(id));
+    public ResponseEntity<PenjualanDetailResponseDTO> getDetail(
+            @RequestAttribute(AuthUser.REQUEST_ATTRIBUTE) AuthUser user,
+            @PathVariable String id) {
+        return ResponseEntity.ok(penjualanService.getDetail(id, user));
     }
 
     @RequireRole({Role.ADMIN, Role.KASIR})
@@ -86,7 +88,7 @@ public class PenjualanController {
             @RequestAttribute(AuthUser.REQUEST_ATTRIBUTE) AuthUser user,
             @Valid @RequestBody PenjualanCreateRequestDTO request) {
         user.requireGerai(request.getGeraiId());
-        return ResponseEntity.status(HttpStatus.CREATED).body(penjualanService.checkout(request));
+        return ResponseEntity.status(HttpStatus.CREATED).body(penjualanService.checkout(request, user));
     }
 
     @RequireRole({Role.ADMIN, Role.PENGURUS, Role.KASIR})

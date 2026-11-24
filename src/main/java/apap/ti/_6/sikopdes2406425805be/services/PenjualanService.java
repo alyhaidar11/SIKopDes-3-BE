@@ -26,6 +26,9 @@ import apap.ti._6.sikopdes2406425805be.repositories.DetailReturRepository;
 import apap.ti._6.sikopdes2406425805be.repositories.DetailTransaksiRepository;
 import apap.ti._6.sikopdes2406425805be.repositories.TransaksiPenjualanRepository;
 import apap.ti._6.sikopdes2406425805be.security.AuthUser;
+import apap.ti._6.sikopdes2406425805be.dto.penjualan.ReturRingkasResponseDTO;
+import apap.ti._6.sikopdes2406425805be.repositories.ReturPenjualanRepository;
+
 import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -60,6 +63,7 @@ public class PenjualanService {
     private final ProdukService produkService;
     private final StokService stokService;
     private final KeanggotaClient keanggotaClient;
+    private final ReturPenjualanRepository returPenjualanRepository;
 
     private final DetailReturRepository detailReturRepository;
     private final PengaturanReturService pengaturanReturService;
@@ -73,7 +77,8 @@ public class PenjualanService {
             StokService stokService,
             DetailReturRepository detailReturRepository,
             PengaturanReturService pengaturanReturService,
-            KeanggotaClient keanggotaClient) {
+            KeanggotaClient keanggotaClient,
+            ReturPenjualanRepository returPenjualanRepository) {
         this.transaksiPenjualanRepository = transaksiPenjualanRepository;
         this.detailTransaksiRepository = detailTransaksiRepository;
         this.anggotaService = anggotaService;
@@ -83,6 +88,7 @@ public class PenjualanService {
         this.detailReturRepository = detailReturRepository;
         this.pengaturanReturService = pengaturanReturService;
         this.keanggotaClient = keanggotaClient;
+        this.returPenjualanRepository = returPenjualanRepository;
     }
 
     @Transactional(readOnly = true)
@@ -188,9 +194,13 @@ public List<PenjualanResponseDTO> getAll(
         }
     }
     @Transactional(readOnly = true)
-    public PenjualanDetailResponseDTO getDetail(String id) {
+    public PenjualanDetailResponseDTO getDetail(String id, AuthUser user) {
         TransaksiPenjualan transaksi = transaksiPenjualanRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Transaksi", id));
+
+        user.requireGerai(transaksi.getGerai().getId());
+        user.requireAnggota(transaksi.getAnggotaId());
+
         return buildDetail(transaksi, ambilAnggota(transaksi));
     }
 
@@ -255,7 +265,7 @@ public List<PenjualanResponseDTO> getAll(
     }
 
     @Transactional
-    public PenjualanDetailResponseDTO checkout(PenjualanCreateRequestDTO request) {
+    public PenjualanDetailResponseDTO checkout(PenjualanCreateRequestDTO request, AuthUser user) {
         List<PenjualanItemRequestDTO> items = request.getItems();
         if (items == null || items.isEmpty()) {
             throw new BadRequestException("Minimal satu item harus dipilih");
@@ -291,6 +301,8 @@ public List<PenjualanResponseDTO> getAll(
         TransaksiPenjualan transaksi = new TransaksiPenjualan();
         transaksi.setId(nextTransaksiId());
         transaksi.setGerai(gerai);
+        transaksi.setKasirId(user.id());
+        transaksi.setNamaKasir(user.nama());
         transaksi.setAnggotaId(anggota != null ? request.getAnggotaId().trim() : null);
         transaksi.setStatus(StatusTransaksi.SELESAI);
         transaksi.setTotal(total);
@@ -401,12 +413,22 @@ public List<PenjualanResponseDTO> getAll(
     }
 
     private PenjualanDetailResponseDTO buildDetail(TransaksiPenjualan transaksi, AnggotaRefDTO anggota) {
+       
+        Map<String, Long> diretur = jumlahPerDetail(transaksi.getId(), StatusRetur.SELESAI);
+
         List<DetailTransaksiResponseDTO> detail = detailTransaksiRepository
                 .findByTransaksi_IdOrderByNamaProdukAsc(transaksi.getId())
                 .stream()
-                .map(DetailTransaksiResponseDTO::fromEntity)
+                .map(d -> DetailTransaksiResponseDTO.fromEntity(d, diretur.getOrDefault(d.getId(), 0L)))
                 .toList();
-        return PenjualanDetailResponseDTO.fromEntity(transaksi, anggota, detail);
+
+        List<ReturRingkasResponseDTO> daftarRetur = returPenjualanRepository
+                .findByTransaksiIdOrderByTanggalReturDesc(transaksi.getId())
+                .stream()
+                .map(ReturRingkasResponseDTO::fromEntity)
+                .toList();
+
+        return PenjualanDetailResponseDTO.fromEntity(transaksi, anggota, detail, daftarRetur);
     }
 
     private AnggotaRefDTO ambilAnggota(TransaksiPenjualan transaksi) {

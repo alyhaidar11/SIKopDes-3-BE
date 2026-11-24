@@ -34,6 +34,15 @@
         @Column(nullable = false, columnDefinition = "varchar(20) default 'TUNAI'")
         private MetodePembayaran metodePembayaran = MetodePembayaran.TUNAI;
 
+        @Column(name = "klaim_id", length = 50)
+        private String klaimId;
+
+        @Column(name = "kasir_id", length = 50)
+        private String kasirId;
+
+        @Column(name = "nama_kasir", length = 100)
+        private String namaKasir;
+
         @Column(nullable = false)
         private Long total;
 
@@ -152,4 +161,13 @@
         public void setMetodePembayaran(MetodePembayaran metodePembayaran) {
             this.metodePembayaran = metodePembayaran;
         }
+
+        public String getKlaimId() { return klaimId; }
+        public void setKlaimId(String klaimId) { this.klaimId = klaimId; }
+
+        public String getKasirId() { return kasirId; }
+        public void setKasirId(String kasirId) { this.kasirId = kasirId; }
+
+        public String getNamaKasir() { return namaKasir; }
+        public void setNamaKasir(String namaKasir) { this.namaKasir = namaKasir; }
     }
