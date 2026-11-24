@@ -12,12 +12,17 @@ import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
 
 @Repository
 public interface ReturPenjualanRepository
         extends JpaRepository<ReturPenjualan, String>, JpaSpecificationExecutor<ReturPenjualan> {
 
     List<ReturPenjualan> findByTransaksiIdOrderByTanggalReturDesc(String transaksiId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<ReturPenjualan> findWithLockById(String id);
 
     boolean existsByTransaksiIdAndStatusIn(String transaksiId, Collection<StatusRetur> statuses);
 

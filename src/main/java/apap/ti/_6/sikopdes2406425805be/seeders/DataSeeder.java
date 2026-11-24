@@ -17,7 +17,6 @@ import apap.ti._6.sikopdes2406425805be.repositories.GeraiRepository;
 import apap.ti._6.sikopdes2406425805be.repositories.ProdukRepository;
 import apap.ti._6.sikopdes2406425805be.repositories.StokGeraiRepository;
 import apap.ti._6.sikopdes2406425805be.repositories.PengaturanReturRepository;
-import apap.ti._6.sikopdes2406425805be.models.PengaturanRetur;
 
 @Component
 public class DataSeeder implements ApplicationRunner {
