@@ -36,4 +36,32 @@ public interface ReturPenjualanRepository
             @Param("status") StatusRetur status,
             @Param("start") LocalDateTime start,
             @Param("end") LocalDateTime end);
+
+    @Query("""
+        select coalesce(sum(r.totalRefund), 0L) from ReturPenjualan r
+        where r.status = :status
+          and r.tanggalRetur >= :start
+          and r.tanggalRetur < :end
+          and (cast(:geraiId as string) is null or r.transaksi.gerai.id = :geraiId)
+        """)
+    long sumTotalRefundByPeriode(
+            @Param("status") StatusRetur status,
+            @Param("start") LocalDateTime start,
+            @Param("end") LocalDateTime end,
+            @Param("geraiId") String geraiId);
+
+    @Query("""
+            select month(r.tanggalRetur), coalesce(sum(r.totalRefund), 0L)
+            from ReturPenjualan r
+            where r.status = :status
+            and r.tanggalRetur >= :start
+            and r.tanggalRetur < :end
+            and (cast(:geraiId as string) is null or r.transaksi.gerai.id = :geraiId)
+            group by month(r.tanggalRetur)
+            """)
+    List<Object[]> sumTotalRefundPerBulan(
+            @Param("status") StatusRetur status,
+            @Param("start") LocalDateTime start,
+            @Param("end") LocalDateTime end,
+            @Param("geraiId") String geraiId);
 }

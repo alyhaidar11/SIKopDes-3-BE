@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import java.time.LocalDateTime;
 
 import java.util.Collection;
 import java.util.List;
@@ -33,4 +34,17 @@ public interface DetailReturRepository extends JpaRepository<DetailRetur, Long> 
     List<Object[]> sumJumlahPerDetailByTransaksi(
             @Param("transaksiId") String transaksiId,
             @Param("statuses") Collection<StatusRetur> statuses);
+
+    @Query("""
+        select coalesce(sum(d.jumlah), 0L) from DetailRetur d
+        where d.retur.status = :status
+          and d.retur.tanggalRetur >= :start
+          and d.retur.tanggalRetur < :end
+          and (cast(:geraiId as string) is null or d.retur.transaksi.gerai.id = :geraiId)
+        """)
+    long sumJumlahByPeriode(
+            @Param("status") StatusRetur status,
+            @Param("start") LocalDateTime start,
+            @Param("end") LocalDateTime end,
+            @Param("geraiId") String geraiId);
 }

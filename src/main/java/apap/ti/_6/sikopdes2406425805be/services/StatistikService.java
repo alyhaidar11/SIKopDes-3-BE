@@ -4,8 +4,12 @@ import apap.ti._6.sikopdes2406425805be.dto.statistik.OmzetPeriodeResponseDTO;
 import apap.ti._6.sikopdes2406425805be.dto.statistik.PenjualanStatistikResponseDTO;
 import apap.ti._6.sikopdes2406425805be.dto.statistik.ProdukTerlarisResponseDTO;
 import apap.ti._6.sikopdes2406425805be.exceptions.BadRequestException;
+import apap.ti._6.sikopdes2406425805be.models.ReturPenjualan.StatusRetur;
+import apap.ti._6.sikopdes2406425805be.models.TransaksiPenjualan.MetodePembayaran;
 import apap.ti._6.sikopdes2406425805be.models.TransaksiPenjualan.StatusTransaksi;
+import apap.ti._6.sikopdes2406425805be.repositories.DetailReturRepository;
 import apap.ti._6.sikopdes2406425805be.repositories.DetailTransaksiRepository;
+import apap.ti._6.sikopdes2406425805be.repositories.ReturPenjualanRepository;
 import apap.ti._6.sikopdes2406425805be.repositories.TransaksiPenjualanRepository;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -31,14 +35,20 @@ public class StatistikService {
 
     private final TransaksiPenjualanRepository transaksiPenjualanRepository;
     private final DetailTransaksiRepository detailTransaksiRepository;
+    private final ReturPenjualanRepository returPenjualanRepository;
+    private final DetailReturRepository detailReturRepository;
     private final GeraiService geraiService;
 
     public StatistikService(
             TransaksiPenjualanRepository transaksiPenjualanRepository,
             DetailTransaksiRepository detailTransaksiRepository,
+            ReturPenjualanRepository returPenjualanRepository,
+            DetailReturRepository detailReturRepository,
             GeraiService geraiService) {
         this.transaksiPenjualanRepository = transaksiPenjualanRepository;
         this.detailTransaksiRepository = detailTransaksiRepository;
+        this.returPenjualanRepository = returPenjualanRepository;
+        this.detailReturRepository = detailReturRepository;
         this.geraiService = geraiService;
     }
 
@@ -51,10 +61,21 @@ public class StatistikService {
         LocalDateTime start = LocalDate.of(tahun, 1, 1).atStartOfDay();
         LocalDateTime end = LocalDate.of(tahun + 1, 1, 1).atStartOfDay();
         StatusTransaksi status = StatusTransaksi.SELESAI;
+        StatusRetur statusRetur = StatusRetur.SELESAI;
 
         long jumlahTransaksi = transaksiPenjualanRepository.countByPeriode(status, start, end, geraiFilter);
         long totalOmzet = transaksiPenjualanRepository.sumTotalByPeriode(status, start, end, geraiFilter);
+        long omzetTunai = transaksiPenjualanRepository.sumTotalByPeriodeAndMetode(
+                status, MetodePembayaran.TUNAI, start, end, geraiFilter);
+        long omzetTempo = transaksiPenjualanRepository.sumTotalByPeriodeAndMetode(
+                status, MetodePembayaran.TEMPO, start, end, geraiFilter);
         long totalUnit = detailTransaksiRepository.sumJumlahByPeriode(status, start, end, geraiFilter);
+
+        long totalNilaiRetur = returPenjualanRepository.sumTotalRefundByPeriode(
+                statusRetur, start, end, geraiFilter);
+        long totalUnitDiretur = detailReturRepository.sumJumlahByPeriode(
+                statusRetur, start, end, geraiFilter);
+        long omzetBersih = totalOmzet - totalNilaiRetur;
 
         List<ProdukTerlarisResponseDTO> limaProdukTerlaris = detailTransaksiRepository
                 .findProdukTerlaris(status, start, end, geraiFilter, PageRequest.of(0, TOP_LIMIT))
@@ -70,39 +91,42 @@ public class StatistikService {
 
         long[] omzetPerBulan = new long[12];
         for (Object[] row : transaksiPenjualanRepository.sumTotalPerBulan(status, start, end, geraiFilter)) {
-            int bulan = ((Number) row[0]).intValue();
-            omzetPerBulan[bulan - 1] = ((Number) row[1]).longValue();
+            omzetPerBulan[((Number) row[0]).intValue() - 1] = ((Number) row[1]).longValue();
         }
-
-        List<OmzetPeriodeResponseDTO> omzetPeriode = bulanan
-                ? buildBulanan(omzetPerBulan)
-                : buildTriwulanan(omzetPerBulan);
+        long[] returPerBulan = new long[12];
+        for (Object[] row : returPenjualanRepository.sumTotalRefundPerBulan(statusRetur, start, end, geraiFilter)) {
+            returPerBulan[((Number) row[0]).intValue() - 1] = ((Number) row[1]).longValue();
+        }
 
         return new PenjualanStatistikResponseDTO(
                 jumlahTransaksi,
                 totalOmzet,
+                omzetTunai,
+                omzetTempo,
                 totalUnit,
+                totalNilaiRetur,
+                totalUnitDiretur,
+                omzetBersih,
                 produkTerlaris,
                 limaProdukTerlaris,
-                omzetPeriode);
+                buildPeriode(bulanan, omzetPerBulan, returPerBulan));
     }
 
-    private List<OmzetPeriodeResponseDTO> buildBulanan(long[] omzetPerBulan) {
-        List<OmzetPeriodeResponseDTO> hasil = new ArrayList<>();
-        for (int i = 0; i < 12; i++) {
-            hasil.add(new OmzetPeriodeResponseDTO(NAMA_BULAN[i], i + 1, omzetPerBulan[i]));
-        }
-        return hasil;
-    }
+    private List<OmzetPeriodeResponseDTO> buildPeriode(
+            boolean bulanan, long[] omzetPerBulan, long[] returPerBulan) {
+        int jumlahPeriode = bulanan ? 12 : 4;
+        int bulanPerPeriode = bulanan ? 1 : 3;
 
-    private List<OmzetPeriodeResponseDTO> buildTriwulanan(long[] omzetPerBulan) {
-        long[] perTriwulan = new long[4];
-        for (int i = 0; i < 12; i++) {
-            perTriwulan[i / 3] += omzetPerBulan[i];
-        }
         List<OmzetPeriodeResponseDTO> hasil = new ArrayList<>();
-        for (int i = 0; i < 4; i++) {
-            hasil.add(new OmzetPeriodeResponseDTO("Triwulan " + (i + 1), i + 1, perTriwulan[i]));
+        for (int p = 0; p < jumlahPeriode; p++) {
+            long omzet = 0L;
+            long retur = 0L;
+            for (int b = p * bulanPerPeriode; b < (p + 1) * bulanPerPeriode; b++) {
+                omzet += omzetPerBulan[b];
+                retur += returPerBulan[b];
+            }
+            String label = bulanan ? NAMA_BULAN[p] : "Triwulan " + (p + 1);
+            hasil.add(new OmzetPeriodeResponseDTO(label, p + 1, omzet, retur, omzet - retur));
         }
         return hasil;
     }

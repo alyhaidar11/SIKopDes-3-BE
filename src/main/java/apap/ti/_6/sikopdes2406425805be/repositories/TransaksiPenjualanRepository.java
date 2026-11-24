@@ -82,4 +82,19 @@ List<Object[]> sumTotalPerBulan(
         @Param("start") LocalDateTime start,
         @Param("end") LocalDateTime end,
         @Param("geraiId") String geraiId);
+
+@Query("""
+        select coalesce(sum(t.total), 0L) from TransaksiPenjualan t
+        where t.status = :status
+          and t.metodePembayaran = :metode
+          and t.tanggalTransaksi >= :start
+          and t.tanggalTransaksi < :end
+          and (cast(:geraiId as string) is null or t.gerai.id = :geraiId)
+        """)
+long sumTotalByPeriodeAndMetode(
+        @Param("status") TransaksiPenjualan.StatusTransaksi status,
+        @Param("metode") TransaksiPenjualan.MetodePembayaran metode,
+        @Param("start") LocalDateTime start,
+        @Param("end") LocalDateTime end,
+        @Param("geraiId") String geraiId);
 }
