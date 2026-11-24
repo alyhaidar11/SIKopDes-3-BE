@@ -45,12 +45,13 @@ public class PenjualanController {
         this.statistikService = statistikService;
     }
 
-    @RequireRole({Role.ADMIN, Role.PENGURUS, Role.KASIR})
+    @RequireRole({Role.ADMIN, Role.PENGURUS, Role.KASIR, Role.ANGGOTA})
     @GetMapping
     public ResponseEntity<List<PenjualanResponseDTO>> getAll(
             @RequestAttribute(AuthUser.REQUEST_ATTRIBUTE) AuthUser user,
             @RequestParam(required = false) String geraiId,
             @RequestParam(required = false) String status,
+            @RequestParam(required = false) String metodePembayaran,
             @RequestParam(required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
             @RequestParam(required = false)
@@ -59,7 +60,9 @@ public class PenjualanController {
             @RequestParam(required = false) Long maxTotal,
             @RequestParam(required = false) String search) {
         return ResponseEntity.ok(penjualanService.getAll(
-                user.scopeGerai(geraiId), status, startDate, endDate, minTotal, maxTotal, search));
+                user.scopeGerai(geraiId),
+                user.scopeAnggota(),
+                status, metodePembayaran, startDate, endDate, minTotal, maxTotal, search));
     }
 
     @RequireRole({Role.ADMIN, Role.PENGURUS})

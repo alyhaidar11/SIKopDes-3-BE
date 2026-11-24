@@ -20,9 +20,8 @@
         )
         private Gerai gerai;
 
-        @ManyToOne(fetch = FetchType.LAZY)
-        @JoinColumn(name = "anggotaId")
-        private Anggota anggota;
+        @Column(name = "anggota_id", length = 7)
+        private String anggotaId;
 
         @Column(nullable = false, updatable = false)
         private LocalDateTime tanggalTransaksi;
@@ -30,6 +29,10 @@
         @Enumerated(EnumType.STRING)
         @Column(nullable = false)
         private StatusTransaksi status;
+
+        @Enumerated(EnumType.STRING)
+        @Column(nullable = false, columnDefinition = "varchar(20) default 'TUNAI'")
+        private MetodePembayaran metodePembayaran = MetodePembayaran.TUNAI;
 
         @Column(nullable = false)
         private Long total;
@@ -68,6 +71,11 @@
             DIBATALKAN
         }
 
+        public enum MetodePembayaran {
+            TUNAI,
+            TEMPO
+        }
+
 
         public String getId() {
             return id;
@@ -85,12 +93,12 @@
             this.gerai = gerai;
         }
 
-        public Anggota getAnggota() {
-            return anggota;
+        public String getAnggotaId() {
+            return anggotaId;
         }
 
-        public void setAnggota(Anggota anggota) {
-            this.anggota = anggota;
+        public void setAnggotaId(String anggotaId) {
+            this.anggotaId = anggotaId;
         }
 
         public LocalDateTime getTanggalTransaksi() {
@@ -135,5 +143,13 @@
 
         public LocalDateTime getUpdatedAt() {
             return updatedAt;
+        }
+
+        public MetodePembayaran getMetodePembayaran() {
+            return metodePembayaran;
+        }
+
+        public void setMetodePembayaran(MetodePembayaran metodePembayaran) {
+            this.metodePembayaran = metodePembayaran;
         }
     }

@@ -22,7 +22,7 @@ public interface TransaksiPenjualanRepository
 
     List<TransaksiPenjualan> findByGerai_Id(String geraiId);
 
-    List<TransaksiPenjualan> findByAnggota_Id(String anggotaId);
+    List<TransaksiPenjualan> findByAnggotaId(String anggotaId);
 
     List<TransaksiPenjualan> findByStatus(TransaksiPenjualan.StatusTransaksi status);
 
@@ -30,7 +30,7 @@ public interface TransaksiPenjualanRepository
             String geraiId,
             TransaksiPenjualan.StatusTransaksi status);
 
-    @EntityGraph(attributePaths = {"gerai", "anggota"})
+    @EntityGraph(attributePaths = {"gerai"})
     List<TransaksiPenjualan> findTop5ByGerai_IdOrderByTanggalTransaksiDescIdDesc(String geraiId);
 
     Optional<TransaksiPenjualan> findTopByOrderByIdDesc();
@@ -39,7 +39,7 @@ public interface TransaksiPenjualanRepository
     Optional<TransaksiPenjualan> findWithLockById(String id);
 
     @Override
-    @EntityGraph(attributePaths = {"gerai", "anggota"})
+    @EntityGraph(attributePaths = {"gerai"})
     List<TransaksiPenjualan> findAll(Specification<TransaksiPenjualan> spec, Sort sort);
 
     @Query("""

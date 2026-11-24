@@ -1,47 +1,49 @@
 package apap.ti._6.sikopdes2406425805be.services;
 
+import apap.ti._6.sikopdes2406425805be.dto.anggota.AnggotaRefDTO;
 import apap.ti._6.sikopdes2406425805be.dto.penjualan.DetailTransaksiResponseDTO;
 import apap.ti._6.sikopdes2406425805be.dto.penjualan.PembatalanPenjualanRequestDTO;
 import apap.ti._6.sikopdes2406425805be.dto.penjualan.PenjualanCreateRequestDTO;
 import apap.ti._6.sikopdes2406425805be.dto.penjualan.PenjualanDetailResponseDTO;
 import apap.ti._6.sikopdes2406425805be.dto.penjualan.PenjualanItemRequestDTO;
 import apap.ti._6.sikopdes2406425805be.dto.penjualan.PenjualanResponseDTO;
+import apap.ti._6.sikopdes2406425805be.dto.penjualan.ReturTersediaResponseDTO;
+import apap.ti._6.sikopdes2406425805be.dto.penjualan.ReturTersediaResponseDTO.ItemReturTersedia;
 import apap.ti._6.sikopdes2406425805be.exceptions.BadRequestException;
+import apap.ti._6.sikopdes2406425805be.exceptions.InactiveResourceException;
 import apap.ti._6.sikopdes2406425805be.exceptions.InvalidTransactionStatusException;
 import apap.ti._6.sikopdes2406425805be.exceptions.ResourceNotFoundException;
-import apap.ti._6.sikopdes2406425805be.models.Anggota;
+import apap.ti._6.sikopdes2406425805be.exceptions.ServiceUnavailableException;
 import apap.ti._6.sikopdes2406425805be.models.DetailTransaksi;
 import apap.ti._6.sikopdes2406425805be.models.DetailTransaksi.JenisHarga;
 import apap.ti._6.sikopdes2406425805be.models.Gerai;
 import apap.ti._6.sikopdes2406425805be.models.Produk;
+import apap.ti._6.sikopdes2406425805be.models.ReturPenjualan.StatusRetur;
 import apap.ti._6.sikopdes2406425805be.models.TransaksiPenjualan;
+import apap.ti._6.sikopdes2406425805be.models.TransaksiPenjualan.MetodePembayaran;
 import apap.ti._6.sikopdes2406425805be.models.TransaksiPenjualan.StatusTransaksi;
+import apap.ti._6.sikopdes2406425805be.repositories.DetailReturRepository;
 import apap.ti._6.sikopdes2406425805be.repositories.DetailTransaksiRepository;
 import apap.ti._6.sikopdes2406425805be.repositories.TransaksiPenjualanRepository;
-import jakarta.persistence.criteria.Join;
-import jakarta.persistence.criteria.JoinType;
+import apap.ti._6.sikopdes2406425805be.security.AuthUser;
 import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import apap.ti._6.sikopdes2406425805be.dto.penjualan.ReturTersediaResponseDTO;
-import apap.ti._6.sikopdes2406425805be.dto.penjualan.ReturTersediaResponseDTO.ItemReturTersedia;
-import apap.ti._6.sikopdes2406425805be.models.ReturPenjualan.StatusRetur;
-import apap.ti._6.sikopdes2406425805be.repositories.DetailReturRepository;
-import apap.ti._6.sikopdes2406425805be.security.AuthUser;
-import java.util.HashMap;
-import java.util.Map;
-
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 public class PenjualanService {
@@ -57,6 +59,7 @@ public class PenjualanService {
     private final GeraiService geraiService;
     private final ProdukService produkService;
     private final StokService stokService;
+    private final KeanggotaClient keanggotaClient;
 
     private final DetailReturRepository detailReturRepository;
     private final PengaturanReturService pengaturanReturService;
@@ -69,7 +72,8 @@ public class PenjualanService {
             ProdukService produkService,
             StokService stokService,
             DetailReturRepository detailReturRepository,
-            PengaturanReturService pengaturanReturService) {
+            PengaturanReturService pengaturanReturService,
+            KeanggotaClient keanggotaClient) {
         this.transaksiPenjualanRepository = transaksiPenjualanRepository;
         this.detailTransaksiRepository = detailTransaksiRepository;
         this.anggotaService = anggotaService;
@@ -78,78 +82,116 @@ public class PenjualanService {
         this.stokService = stokService;
         this.detailReturRepository = detailReturRepository;
         this.pengaturanReturService = pengaturanReturService;
+        this.keanggotaClient = keanggotaClient;
     }
 
     @Transactional(readOnly = true)
-    public List<PenjualanResponseDTO> getAll(
-            String geraiId,
-            String status,
-            LocalDate startDate,
-            LocalDate endDate,
-            Long minTotal,
-            Long maxTotal,
-            String search) {
+public List<PenjualanResponseDTO> getAll(
+        String geraiId,
+        String anggotaId,
+        String status,
+        String metodePembayaran,
+        LocalDate startDate,
+        LocalDate endDate,
+        Long minTotal,
+        Long maxTotal,
+        String search) {
 
-        StatusTransaksi statusFilter = parseStatus(status);
+    StatusTransaksi statusFilter = parseStatus(status);
+    MetodePembayaran metodeFilter = parseMetodePembayaran(metodePembayaran);
 
-        if (startDate != null && endDate != null && startDate.isAfter(endDate)) {
-            throw new BadRequestException("startDate tidak boleh setelah endDate");
-        }
-        if (minTotal != null && maxTotal != null && minTotal > maxTotal) {
-            throw new BadRequestException("minTotal tidak boleh lebih besar dari maxTotal");
-        }
-
-        String keyword = hasText(search)
-                ? "%" + search.trim().toLowerCase(Locale.ROOT) + "%"
-                : null;
-
-        Specification<TransaksiPenjualan> spec = (root, query, cb) -> {
-            List<Predicate> predicates = new ArrayList<>();
-
-            if (hasText(geraiId)) {
-                predicates.add(cb.equal(root.get("gerai").get("id"), geraiId.trim()));
-            }
-            if (statusFilter != null) {
-                predicates.add(cb.equal(root.get("status"), statusFilter));
-            }
-            if (startDate != null) {
-                predicates.add(cb.greaterThanOrEqualTo(
-                        root.get("tanggalTransaksi"), startDate.atStartOfDay()));
-            }
-            if (endDate != null) {
-                predicates.add(cb.lessThan(
-                        root.get("tanggalTransaksi"), endDate.plusDays(1).atStartOfDay()));
-            }
-            if (minTotal != null) {
-                predicates.add(cb.greaterThanOrEqualTo(root.get("total"), minTotal));
-            }
-            if (maxTotal != null) {
-                predicates.add(cb.lessThanOrEqualTo(root.get("total"), maxTotal));
-            }
-            if (keyword != null) {
-                Join<TransaksiPenjualan, Anggota> anggota = root.join("anggota", JoinType.LEFT);
-                predicates.add(cb.or(
-                        cb.like(cb.lower(root.get("id")), keyword),
-                        cb.like(cb.lower(anggota.get("nama")), keyword),
-                        cb.like(cb.lower(anggota.get("nomorAnggota")), keyword)));
-            }
-            return cb.and(predicates.toArray(new Predicate[0]));
-        };
-
-        Sort sort = Sort.by(Sort.Direction.DESC, "tanggalTransaksi")
-                .and(Sort.by(Sort.Direction.DESC, "id"));
-
-        return transaksiPenjualanRepository.findAll(spec, sort)
-                .stream()
-                .map(PenjualanResponseDTO::fromEntity)
-                .toList();
+    if (startDate != null && endDate != null && startDate.isAfter(endDate)) {
+        throw new BadRequestException("startDate tidak boleh setelah endDate");
+    }
+    if (minTotal != null && maxTotal != null && minTotal > maxTotal) {
+        throw new BadRequestException("minTotal tidak boleh lebih besar dari maxTotal");
     }
 
+    String keyword = hasText(search)
+            ? "%" + search.trim().toLowerCase(Locale.ROOT) + "%"
+            : null;
+
+    final Set<String> idAnggotaCocok = keyword == null
+            ? Set.of()
+            : keanggotaClient.cari(search.trim()).stream()
+                    .map(AnggotaRefDTO::getId)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toSet());
+
+    Specification<TransaksiPenjualan> spec = (root, query, cb) -> {
+        List<Predicate> predicates = new ArrayList<>();
+
+        if (hasText(geraiId)) {
+            predicates.add(cb.equal(root.get("gerai").get("id"), geraiId.trim()));
+        }
+        if (hasText(anggotaId)) {
+            predicates.add(cb.equal(root.get("anggotaId"), anggotaId.trim()));
+        }
+        if (statusFilter != null) {
+            predicates.add(cb.equal(root.get("status"), statusFilter));
+        }
+        if (metodeFilter != null) {
+            predicates.add(cb.equal(root.get("metodePembayaran"), metodeFilter));
+        }
+        if (startDate != null) {
+            predicates.add(cb.greaterThanOrEqualTo(
+                    root.get("tanggalTransaksi"), startDate.atStartOfDay()));
+        }
+        if (endDate != null) {
+            predicates.add(cb.lessThan(
+                    root.get("tanggalTransaksi"), endDate.plusDays(1).atStartOfDay()));
+        }
+        if (minTotal != null) {
+            predicates.add(cb.greaterThanOrEqualTo(root.get("total"), minTotal));
+        }
+        if (maxTotal != null) {
+            predicates.add(cb.lessThanOrEqualTo(root.get("total"), maxTotal));
+        }
+        if (keyword != null) {
+            Predicate cocokId = cb.like(cb.lower(root.get("id")), keyword);
+            if (idAnggotaCocok.isEmpty()) {
+                predicates.add(cocokId);
+            } else {
+                predicates.add(cb.or(cocokId, root.get("anggotaId").in(idAnggotaCocok)));
+            }
+        }
+        return cb.and(predicates.toArray(new Predicate[0]));
+    };
+
+    Sort sort = Sort.by(Sort.Direction.DESC, "tanggalTransaksi")
+            .and(Sort.by(Sort.Direction.DESC, "id"));
+
+    List<TransaksiPenjualan> daftar = transaksiPenjualanRepository.findAll(spec, sort);
+
+    Set<String> idAnggota = daftar.stream()
+            .map(TransaksiPenjualan::getAnggotaId)
+            .filter(Objects::nonNull)
+            .collect(Collectors.toSet());
+    Map<String, AnggotaRefDTO> dataAnggota = keanggotaClient.batch(idAnggota);
+
+    return daftar.stream()
+            .map(t -> PenjualanResponseDTO.fromEntity(
+                    t,
+                    t.getAnggotaId() != null ? dataAnggota.get(t.getAnggotaId()) : null))
+            .toList();
+}
+
+    private MetodePembayaran parseMetodePembayaran(String metode) {
+        if (!hasText(metode)) {
+            return null;
+        }
+        try {
+            return MetodePembayaran.valueOf(metode.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestException(
+                    "Metode pembayaran tidak valid: " + metode + ". Gunakan TUNAI atau TEMPO");
+        }
+    }
     @Transactional(readOnly = true)
     public PenjualanDetailResponseDTO getDetail(String id) {
         TransaksiPenjualan transaksi = transaksiPenjualanRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Transaksi", id));
-        return buildDetail(transaksi);
+        return buildDetail(transaksi, ambilAnggota(transaksi));
     }
 
     @Transactional
@@ -224,9 +266,19 @@ public class PenjualanService {
 
         Gerai gerai = geraiService.getGeraiAktifById(request.getGeraiId().trim());
 
-        Anggota anggota = hasText(request.getAnggotaId())
-                ? anggotaService.getAnggotaForCheckout(request.getAnggotaId().trim())
+        AnggotaRefDTO anggota = hasText(request.getAnggotaId())
+                ? keanggotaClient.detail(request.getAnggotaId().trim())
                 : null;
+
+        if (anggota != null
+                && !"AKTIF".equalsIgnoreCase(anggota.getStatusKeanggotaan())) {
+            throw new InactiveResourceException(
+                    "Anggota " + anggota.getNomorAnggota()
+                    + " berstatus TIDAK_AKTIF sehingga tidak dapat digunakan "
+                    + "pada transaksi. Jika sesuai, proses transaksi sebagai pembeli umum "
+                    + "tanpa memilih Anggota"
+            );
+        }
         JenisHarga jenisHarga = anggota != null ? JenisHarga.ANGGOTA : JenisHarga.NORMAL;
 
         List<ItemCheckout> itemCheckout = validasiDanHitung(gerai, items, jenisHarga);
@@ -239,7 +291,7 @@ public class PenjualanService {
         TransaksiPenjualan transaksi = new TransaksiPenjualan();
         transaksi.setId(nextTransaksiId());
         transaksi.setGerai(gerai);
-        transaksi.setAnggota(anggota);
+        transaksi.setAnggotaId(anggota != null ? request.getAnggotaId().trim() : null);
         transaksi.setStatus(StatusTransaksi.SELESAI);
         transaksi.setTotal(total);
         TransaksiPenjualan saved = transaksiPenjualanRepository.save(transaksi);
@@ -268,7 +320,7 @@ public class PenjualanService {
             stokService.kurangiStokUntukPenjualan(gerai, item.produk(), item.jumlah(), saved.getId());
         }
 
-        return buildDetail(saved);
+        return buildDetail(saved, anggota);
     }
 
     @Transactional
@@ -302,7 +354,7 @@ public class PenjualanService {
         transaksi.setAlasanPembatalan(alasan);
         TransaksiPenjualan saved = transaksiPenjualanRepository.save(transaksi);
 
-        return buildDetail(saved);
+        return buildDetail(saved, ambilAnggota(saved));
     }
 
     private List<ItemCheckout> validasiDanHitung(
@@ -348,13 +400,25 @@ public class PenjualanService {
         return hasil;
     }
 
-    private PenjualanDetailResponseDTO buildDetail(TransaksiPenjualan transaksi) {
+    private PenjualanDetailResponseDTO buildDetail(TransaksiPenjualan transaksi, AnggotaRefDTO anggota) {
         List<DetailTransaksiResponseDTO> detail = detailTransaksiRepository
                 .findByTransaksi_IdOrderByNamaProdukAsc(transaksi.getId())
                 .stream()
                 .map(DetailTransaksiResponseDTO::fromEntity)
                 .toList();
-        return PenjualanDetailResponseDTO.fromEntity(transaksi, detail);
+        return PenjualanDetailResponseDTO.fromEntity(transaksi, anggota, detail);
+    }
+
+    private AnggotaRefDTO ambilAnggota(TransaksiPenjualan transaksi) {
+        String id = transaksi.getAnggotaId();
+        if (!hasText(id)) {
+            return null;
+        }
+        try {
+            return keanggotaClient.batch(Set.of(id)).get(id);
+        } catch (ServiceUnavailableException e) {
+            return null;
+        }
     }
 
     private long kali(long harga, int jumlah, Produk produk) {

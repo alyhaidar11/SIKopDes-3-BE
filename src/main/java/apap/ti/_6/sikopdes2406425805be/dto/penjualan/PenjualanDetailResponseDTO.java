@@ -2,8 +2,7 @@ package apap.ti._6.sikopdes2406425805be.dto.penjualan;
 
 import java.time.LocalDateTime;
 import java.util.List;
-
-import apap.ti._6.sikopdes2406425805be.models.Anggota;
+import apap.ti._6.sikopdes2406425805be.dto.anggota.AnggotaRefDTO;
 import apap.ti._6.sikopdes2406425805be.models.TransaksiPenjualan;
 import apap.ti._6.sikopdes2406425805be.models.TransaksiPenjualan.StatusTransaksi;
 
@@ -56,8 +55,8 @@ public class PenjualanDetailResponseDTO {
 
     public static PenjualanDetailResponseDTO fromEntity(
             TransaksiPenjualan transaksi,
+            AnggotaRefDTO anggota,
             List<DetailTransaksiResponseDTO> detailTransaksi) {
-        Anggota anggota = transaksi.getAnggota();
 
         return new PenjualanDetailResponseDTO(
                 transaksi.getId(),

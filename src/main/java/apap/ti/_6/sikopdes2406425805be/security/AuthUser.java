@@ -48,4 +48,14 @@ public record AuthUser(
     private static boolean isBlank(String s) {
         return s == null || s.isBlank();
     }
+
+    public String scopeAnggota() {
+        if (role != Role.ANGGOTA) {
+            return null;
+        }
+        if (isBlank(anggotaId)) {
+            throw new ForbiddenException();
+        }
+        return anggotaId;
+    }
 }
