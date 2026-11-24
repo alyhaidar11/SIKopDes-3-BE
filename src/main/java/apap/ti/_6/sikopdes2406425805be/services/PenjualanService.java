@@ -26,6 +26,14 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import apap.ti._6.sikopdes2406425805be.dto.penjualan.ReturTersediaResponseDTO;
+import apap.ti._6.sikopdes2406425805be.dto.penjualan.ReturTersediaResponseDTO.ItemReturTersedia;
+import apap.ti._6.sikopdes2406425805be.models.ReturPenjualan.StatusRetur;
+import apap.ti._6.sikopdes2406425805be.repositories.DetailReturRepository;
+import apap.ti._6.sikopdes2406425805be.security.AuthUser;
+import java.util.HashMap;
+import java.util.Map;
+
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -50,19 +58,26 @@ public class PenjualanService {
     private final ProdukService produkService;
     private final StokService stokService;
 
+    private final DetailReturRepository detailReturRepository;
+    private final PengaturanReturService pengaturanReturService;
+
     public PenjualanService(
             TransaksiPenjualanRepository transaksiPenjualanRepository,
             DetailTransaksiRepository detailTransaksiRepository,
             AnggotaService anggotaService,
             GeraiService geraiService,
             ProdukService produkService,
-            StokService stokService) {
+            StokService stokService,
+            DetailReturRepository detailReturRepository,
+            PengaturanReturService pengaturanReturService) {
         this.transaksiPenjualanRepository = transaksiPenjualanRepository;
         this.detailTransaksiRepository = detailTransaksiRepository;
         this.anggotaService = anggotaService;
         this.geraiService = geraiService;
         this.produkService = produkService;
         this.stokService = stokService;
+        this.detailReturRepository = detailReturRepository;
+        this.pengaturanReturService = pengaturanReturService;
     }
 
     @Transactional(readOnly = true)
@@ -135,6 +150,66 @@ public class PenjualanService {
         TransaksiPenjualan transaksi = transaksiPenjualanRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Transaksi", id));
         return buildDetail(transaksi);
+    }
+
+    @Transactional
+    public ReturTersediaResponseDTO getReturTersedia(String id, AuthUser user) {
+        TransaksiPenjualan transaksi = transaksiPenjualanRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Transaksi", id));
+
+        user.requireGerai(transaksi.getGerai().getId());
+
+        int batasHari = pengaturanReturService.getPengaturanEntity().getBatasHariRetur();
+        LocalDate batasTanggal = transaksi.getTanggalTransaksi().toLocalDate().plusDays(batasHari);
+
+        if (transaksi.getStatus() == StatusTransaksi.DIBATALKAN) {
+            return kosong(transaksi, batasHari, batasTanggal,
+                    "Transaksi " + transaksi.getId() + " sudah dibatalkan sehingga tidak dapat diretur");
+        }
+        if (LocalDate.now().isAfter(batasTanggal)) {
+            return kosong(transaksi, batasHari, batasTanggal,
+                    "Transaksi melewati batas waktu retur " + batasHari
+                    + " hari (batas terakhir " + batasTanggal + ")");
+        }
+
+        Map<String, Long> selesai = jumlahPerDetail(transaksi.getId(), StatusRetur.SELESAI);
+        Map<String, Long> menunggu = jumlahPerDetail(transaksi.getId(), StatusRetur.MENUNGGU_PERSETUJUAN);
+
+        List<ItemReturTersedia> items = detailTransaksiRepository
+                .findByTransaksi_IdOrderByNamaProdukAsc(transaksi.getId())
+                .stream()
+                .map(d -> {
+                    long diretur = selesai.getOrDefault(d.getId(), 0L);
+                    long tertunda = menunggu.getOrDefault(d.getId(), 0L);
+                    long sisa = Math.max(0L, d.getJumlah() - diretur - tertunda);
+                    return new ItemReturTersedia(
+                            d.getId(), d.getProduk().getId(), d.getNamaProduk(), d.getHargaSatuan(),
+                            d.getJumlah(), diretur, tertunda, sisa);
+                })
+                .toList();
+
+        boolean adaSisa = items.stream().anyMatch(i -> i.sisaDapatDiretur() > 0);
+        String pesan = adaSisa ? null
+                : "Seluruh item sudah diretur atau sedang menunggu persetujuan";
+
+        return new ReturTersediaResponseDTO(
+                transaksi.getId(), transaksi.getStatus().name(), transaksi.getTanggalTransaksi(),
+                batasHari, batasTanggal, adaSisa, pesan, items);
+    }
+
+    private ReturTersediaResponseDTO kosong(
+            TransaksiPenjualan transaksi, int batasHari, LocalDate batasTanggal, String pesan) {
+        return new ReturTersediaResponseDTO(
+                transaksi.getId(), transaksi.getStatus().name(), transaksi.getTanggalTransaksi(),
+                batasHari, batasTanggal, false, pesan, List.of());
+    }
+
+    private Map<String, Long> jumlahPerDetail(String transaksiId, StatusRetur status) {
+        Map<String, Long> hasil = new HashMap<>();
+        for (Object[] row : detailReturRepository.sumJumlahPerDetailByTransaksi(transaksiId, List.of(status))) {
+            hasil.put((String) row[0], ((Number) row[1]).longValue());
+        }
+        return hasil;
     }
 
     @Transactional

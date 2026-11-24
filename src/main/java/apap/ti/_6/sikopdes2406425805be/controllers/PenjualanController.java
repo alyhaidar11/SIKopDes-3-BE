@@ -4,6 +4,7 @@ import apap.ti._6.sikopdes2406425805be.dto.penjualan.PembatalanPenjualanRequestD
 import apap.ti._6.sikopdes2406425805be.dto.penjualan.PenjualanCreateRequestDTO;
 import apap.ti._6.sikopdes2406425805be.dto.penjualan.PenjualanDetailResponseDTO;
 import apap.ti._6.sikopdes2406425805be.dto.penjualan.PenjualanResponseDTO;
+import apap.ti._6.sikopdes2406425805be.dto.penjualan.ReturTersediaResponseDTO;
 import apap.ti._6.sikopdes2406425805be.dto.statistik.PenjualanStatistikResponseDTO;
 import apap.ti._6.sikopdes2406425805be.services.PenjualanService;
 import apap.ti._6.sikopdes2406425805be.services.StatistikService;
@@ -91,5 +92,13 @@ public class PenjualanController {
             @PathVariable String id,
             @Valid @RequestBody PembatalanPenjualanRequestDTO request) {
         return ResponseEntity.ok(penjualanService.batal(id, request));
+    }
+
+    @RequireRole({Role.ADMIN, Role.PENGURUS, Role.KASIR})
+    @GetMapping("/{id}/retur-tersedia")
+    public ResponseEntity<ReturTersediaResponseDTO> getReturTersedia(
+            @RequestAttribute(AuthUser.REQUEST_ATTRIBUTE) AuthUser user,
+            @PathVariable String id) {
+        return ResponseEntity.ok(penjualanService.getReturTersedia(id, user));
     }
 }
