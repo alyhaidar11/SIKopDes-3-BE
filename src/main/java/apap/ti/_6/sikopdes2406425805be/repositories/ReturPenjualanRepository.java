@@ -83,4 +83,22 @@ public interface ReturPenjualanRepository
             "details", "details.detailTransaksi", "details.detailTransaksi.produk"})
     @Query("select r from ReturPenjualan r where r.id = :id")
     Optional<ReturPenjualan> findDetailById(@Param("id") String id);
+
+        @Query("""
+        select t.anggotaId, coalesce(sum(r.totalRefund), 0L)
+        from ReturPenjualan r
+        join r.transaksi t
+        where r.status = :status
+          and r.metodeRefund = :metode
+          and t.anggotaId in :anggotaIds
+          and t.tanggalTransaksi >= :start
+          and t.tanggalTransaksi < :end
+        group by t.anggotaId
+        """)
+    List<Object[]> sumRefundPerAnggota(
+            @Param("status") ReturPenjualan.StatusRetur status,
+            @Param("metode") ReturPenjualan.MetodeRefund metode,
+            @Param("anggotaIds") java.util.Collection<String> anggotaIds,
+            @Param("start") LocalDateTime start,
+            @Param("end") LocalDateTime end);
 }

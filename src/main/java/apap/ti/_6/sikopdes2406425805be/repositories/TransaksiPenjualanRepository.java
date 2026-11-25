@@ -49,52 +49,69 @@ public interface TransaksiPenjualanRepository
           and t.tanggalTransaksi < :end
           and (cast(:geraiId as string) is null or t.gerai.id = :geraiId)
         """)
-long countByPeriode(
-        @Param("status") TransaksiPenjualan.StatusTransaksi status,
-        @Param("start") LocalDateTime start,
-        @Param("end") LocalDateTime end,
-        @Param("geraiId") String geraiId);
+        long countByPeriode(
+                @Param("status") TransaksiPenjualan.StatusTransaksi status,
+                @Param("start") LocalDateTime start,
+                @Param("end") LocalDateTime end,
+                @Param("geraiId") String geraiId);
 
-@Query("""
-        select coalesce(sum(t.total), 0L) from TransaksiPenjualan t
-        where t.status = :status
-        and t.tanggalTransaksi >= :start
-        and t.tanggalTransaksi < :end
-        and (cast(:geraiId as string) is null or t.gerai.id = :geraiId)
-        """)
-long sumTotalByPeriode(
-        @Param("status") TransaksiPenjualan.StatusTransaksi status,
-        @Param("start") LocalDateTime start,
-        @Param("end") LocalDateTime end,
-        @Param("geraiId") String geraiId);
+        @Query("""
+                select coalesce(sum(t.total), 0L) from TransaksiPenjualan t
+                where t.status = :status
+                and t.tanggalTransaksi >= :start
+                and t.tanggalTransaksi < :end
+                and (cast(:geraiId as string) is null or t.gerai.id = :geraiId)
+                """)
+        long sumTotalByPeriode(
+                @Param("status") TransaksiPenjualan.StatusTransaksi status,
+                @Param("start") LocalDateTime start,
+                @Param("end") LocalDateTime end,
+                @Param("geraiId") String geraiId);
 
-@Query("""
-        select month(t.tanggalTransaksi), coalesce(sum(t.total), 0L)
-        from TransaksiPenjualan t
-        where t.status = :status
-        and t.tanggalTransaksi >= :start
-        and t.tanggalTransaksi < :end
-        and (cast(:geraiId as string) is null or t.gerai.id = :geraiId)
-        group by month(t.tanggalTransaksi)
-        """)
-List<Object[]> sumTotalPerBulan(
-        @Param("status") TransaksiPenjualan.StatusTransaksi status,
-        @Param("start") LocalDateTime start,
-        @Param("end") LocalDateTime end,
-        @Param("geraiId") String geraiId);
+        @Query("""
+                select month(t.tanggalTransaksi), coalesce(sum(t.total), 0L)
+                from TransaksiPenjualan t
+                where t.status = :status
+                and t.tanggalTransaksi >= :start
+                and t.tanggalTransaksi < :end
+                and (cast(:geraiId as string) is null or t.gerai.id = :geraiId)
+                group by month(t.tanggalTransaksi)
+                """)
+        List<Object[]> sumTotalPerBulan(
+                @Param("status") TransaksiPenjualan.StatusTransaksi status,
+                @Param("start") LocalDateTime start,
+                @Param("end") LocalDateTime end,
+                @Param("geraiId") String geraiId);
 
-@Query("""
-        select coalesce(sum(t.total), 0L) from TransaksiPenjualan t
-        where t.status = :status
-          and t.metodePembayaran = :metode
-          and t.tanggalTransaksi >= :start
-          and t.tanggalTransaksi < :end
-          and (cast(:geraiId as string) is null or t.gerai.id = :geraiId)
-        """)
-long sumTotalByPeriodeAndMetode(
-        @Param("status") TransaksiPenjualan.StatusTransaksi status,
-        @Param("metode") TransaksiPenjualan.MetodePembayaran metode,
-        @Param("start") LocalDateTime start,
-        @Param("end") LocalDateTime end,
-        @Param("geraiId") String geraiId);
+        @Query("""
+                select coalesce(sum(t.total), 0L) from TransaksiPenjualan t
+                where t.status = :status
+                and t.metodePembayaran = :metode
+                and t.tanggalTransaksi >= :start
+                and t.tanggalTransaksi < :end
+                and (cast(:geraiId as string) is null or t.gerai.id = :geraiId)
+                """)
+        long sumTotalByPeriodeAndMetode(
+                @Param("status") TransaksiPenjualan.StatusTransaksi status,
+                @Param("metode") TransaksiPenjualan.MetodePembayaran metode,
+                @Param("start") LocalDateTime start,
+                @Param("end") LocalDateTime end,
+                @Param("geraiId") String geraiId);
+        
+        @Query("""
+                select t.anggotaId, coalesce(sum(t.total), 0L)
+                from TransaksiPenjualan t
+                where t.status = :status
+                and t.metodePembayaran = :metode
+                and t.anggotaId in :anggotaIds
+                and t.tanggalTransaksi >= :start
+                and t.tanggalTransaksi < :end
+                group by t.anggotaId
+                """)
+        List<Object[]> sumTotalPerAnggota(
+                @Param("status") TransaksiPenjualan.StatusTransaksi status,
+                @Param("metode") TransaksiPenjualan.MetodePembayaran metode,
+                @Param("anggotaIds") java.util.Collection<String> anggotaIds,
+                @Param("start") LocalDateTime start,
+                @Param("end") LocalDateTime end);
 }
