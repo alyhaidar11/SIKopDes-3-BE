@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import java.time.LocalDate;
 import java.util.List;
 import apap.ti._6.sikopdes2406425805be.dto.retur.ReturListResponseDTO;
+import apap.ti._6.sikopdes2406425805be.dto.retur.ReturDetailResponseDTO;
 
 @RestController
 @RequestMapping("/api/retur")
@@ -68,5 +69,13 @@ public class ReturController {
                 user.scopeGerai(geraiId),
                 user.scopeAnggota(),
                 status, metodeRefund, startDate, endDate, search));
+    }
+
+    @RequireRole({Role.ADMIN, Role.PENGURUS, Role.KASIR, Role.ANGGOTA})
+    @GetMapping("/{id}")
+    public ResponseEntity<ReturDetailResponseDTO> getDetail(
+            @RequestAttribute(AuthUser.REQUEST_ATTRIBUTE) AuthUser user,
+            @PathVariable String id) {
+        return ResponseEntity.ok(returService.getDetail(id, user));
     }
 }

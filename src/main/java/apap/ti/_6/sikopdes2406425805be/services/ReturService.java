@@ -14,6 +14,7 @@ import apap.ti._6.sikopdes2406425805be.repositories.DetailReturRepository;
 import apap.ti._6.sikopdes2406425805be.repositories.DetailTransaksiRepository;
 import apap.ti._6.sikopdes2406425805be.repositories.ReturPenjualanRepository;
 import apap.ti._6.sikopdes2406425805be.security.AuthUser;
+import apap.ti._6.sikopdes2406425805be.dto.retur.ReturDetailResponseDTO;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import apap.ti._6.sikopdes2406425805be.dto.retur.ReturListResponseDTO;
@@ -72,6 +73,17 @@ public class ReturService {
         retur.setTanggalKeputusan(LocalDateTime.now());
 
         return ReturResponseDTO.fromEntity(returPenjualanRepository.save(retur));
+    }
+
+    @Transactional(readOnly = true)
+    public ReturDetailResponseDTO getDetail(String id, AuthUser user) {
+        ReturPenjualan retur = returPenjualanRepository.findDetailById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Retur", id));
+
+        user.requireGerai(retur.getTransaksi().getGerai().getId());
+        user.requireAnggota(retur.getTransaksi().getAnggotaId());
+
+        return ReturDetailResponseDTO.fromEntity(retur);
     }
 
     @Transactional(readOnly = true)

@@ -77,4 +77,10 @@ public interface ReturPenjualanRepository
     @Override
     @EntityGraph(attributePaths = {"transaksi", "transaksi.gerai"})
     List<ReturPenjualan> findAll(Specification<ReturPenjualan> spec, Sort sort);
+
+    @EntityGraph(attributePaths = {
+            "transaksi", "transaksi.gerai",
+            "details", "details.detailTransaksi", "details.detailTransaksi.produk"})
+    @Query("select r from ReturPenjualan r where r.id = :id")
+    Optional<ReturPenjualan> findDetailById(@Param("id") String id);
 }
