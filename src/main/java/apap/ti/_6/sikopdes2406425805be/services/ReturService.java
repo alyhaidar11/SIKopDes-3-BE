@@ -16,6 +16,13 @@ import apap.ti._6.sikopdes2406425805be.repositories.ReturPenjualanRepository;
 import apap.ti._6.sikopdes2406425805be.security.AuthUser;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import apap.ti._6.sikopdes2406425805be.dto.retur.ReturListResponseDTO;
+import apap.ti._6.sikopdes2406425805be.models.ReturPenjualan.MetodeRefund;
+import jakarta.persistence.criteria.Predicate;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import java.util.ArrayList;
+import java.util.Locale;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -65,6 +72,90 @@ public class ReturService {
         retur.setTanggalKeputusan(LocalDateTime.now());
 
         return ReturResponseDTO.fromEntity(returPenjualanRepository.save(retur));
+    }
+
+    @Transactional(readOnly = true)
+    public List<ReturListResponseDTO> getAll(
+            String geraiId,
+            String anggotaId,
+            String status,
+            String metodeRefund,
+            LocalDate startDate,
+            LocalDate endDate,
+            String search) {
+
+        StatusRetur statusFilter = parseStatus(status);
+        MetodeRefund metodeFilter = parseMetodeRefund(metodeRefund);
+
+        if (startDate != null && endDate != null && startDate.isAfter(endDate)) {
+            throw new BadRequestException("startDate tidak boleh setelah endDate");
+        }
+
+        String keyword = hasText(search)
+                ? "%" + search.trim().toLowerCase(Locale.ROOT) + "%"
+                : null;
+
+        Specification<ReturPenjualan> spec = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            if (hasText(geraiId)) {
+                predicates.add(cb.equal(root.get("transaksi").get("gerai").get("id"), geraiId.trim()));
+            }
+            if (hasText(anggotaId)) {
+                predicates.add(cb.equal(root.get("transaksi").get("anggotaId"), anggotaId.trim()));
+            }
+            if (statusFilter != null) {
+                predicates.add(cb.equal(root.get("status"), statusFilter));
+            }
+            if (metodeFilter != null) {
+                predicates.add(cb.equal(root.get("metodeRefund"), metodeFilter));
+            }
+            if (startDate != null) {
+                predicates.add(cb.greaterThanOrEqualTo(
+                        root.get("tanggalRetur"), startDate.atStartOfDay()));
+            }
+            if (endDate != null) {
+                predicates.add(cb.lessThan(
+                        root.get("tanggalRetur"), endDate.plusDays(1).atStartOfDay()));
+            }
+            if (keyword != null) {
+                predicates.add(cb.like(cb.lower(root.get("transaksi").get("id")), keyword));
+            }
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+
+        Sort sort = Sort.by(Sort.Direction.DESC, "tanggalRetur")
+                .and(Sort.by(Sort.Direction.DESC, "id"));
+
+        return returPenjualanRepository.findAll(spec, sort)
+                .stream()
+                .map(ReturListResponseDTO::fromEntity)
+                .toList();
+    }
+
+    private StatusRetur parseStatus(String status) {
+        if (!hasText(status)) {
+            return null;
+        }
+        try {
+            return StatusRetur.valueOf(status.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestException(
+                    "Status retur tidak valid: " + status
+                    + ". Gunakan MENUNGGU_PERSETUJUAN, SELESAI, atau DITOLAK");
+        }
+    }
+
+    private MetodeRefund parseMetodeRefund(String metode) {
+        if (!hasText(metode)) {
+            return null;
+        }
+        try {
+            return MetodeRefund.valueOf(metode.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestException(
+                    "Metode refund tidak valid: " + metode + ". Gunakan TUNAI atau KOREKSI_KLAIM");
+        }
     }
 
     @Transactional(readOnly = true)

@@ -15,6 +15,10 @@ import java.util.Optional;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.Lock;
 
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.data.jpa.repository.EntityGraph;
+
 @Repository
 public interface ReturPenjualanRepository
         extends JpaRepository<ReturPenjualan, String>, JpaSpecificationExecutor<ReturPenjualan> {
@@ -69,4 +73,8 @@ public interface ReturPenjualanRepository
             @Param("start") LocalDateTime start,
             @Param("end") LocalDateTime end,
             @Param("geraiId") String geraiId);
+
+    @Override
+    @EntityGraph(attributePaths = {"transaksi", "transaksi.gerai"})
+    List<ReturPenjualan> findAll(Specification<ReturPenjualan> spec, Sort sort);
 }

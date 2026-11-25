@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import java.time.LocalDate;
 import java.util.List;
+import apap.ti._6.sikopdes2406425805be.dto.retur.ReturListResponseDTO;
 
 @RestController
 @RequestMapping("/api/retur")
@@ -49,5 +50,23 @@ public class ReturController {
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
             @RequestParam(required = false) String geraiId) {
         return ResponseEntity.ok(returService.laporan(startDate, endDate, geraiId));
+    }
+
+    @RequireRole({Role.ADMIN, Role.PENGURUS, Role.KASIR, Role.ANGGOTA})
+    @GetMapping
+    public ResponseEntity<List<ReturListResponseDTO>> getAll(
+            @RequestAttribute(AuthUser.REQUEST_ATTRIBUTE) AuthUser user,
+            @RequestParam(required = false) String geraiId,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String metodeRefund,
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+            @RequestParam(required = false) String search) {
+        return ResponseEntity.ok(returService.getAll(
+                user.scopeGerai(geraiId),
+                user.scopeAnggota(),
+                status, metodeRefund, startDate, endDate, search));
     }
 }
