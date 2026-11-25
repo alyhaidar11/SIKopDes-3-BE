@@ -25,3 +25,4 @@ app:
     api-key: ${API_KEY}
   services:
     kd1-url: ${KD1_URL:http://localhost:8081}
+    kd4-url: ${KD4_URL:http://localhost:8084}

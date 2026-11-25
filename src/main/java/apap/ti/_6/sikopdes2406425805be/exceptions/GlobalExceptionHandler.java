@@ -24,6 +24,11 @@ public class GlobalExceptionHandler {
         return build(ex.getStatus(), ex.getMessage(), null);
     }
 
+    @ExceptionHandler(LayananDitolakException.class)
+    public ResponseEntity<ErrorResponse> handleLayananDitolak(LayananDitolakException ex) {
+        return build(HttpStatus.CONFLICT, ex.getMessage(), null);
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ErrorResponse> handleValidation(MethodArgumentNotValidException ex) {
         List<String> errors = ex.getBindingResult().getAllErrors().stream()
