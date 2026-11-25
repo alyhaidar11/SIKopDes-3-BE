@@ -14,6 +14,12 @@ import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import apap.ti._6.sikopdes2406425805be.dto.retur.LaporanReturProdukResponseDTO;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import java.time.LocalDate;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/retur")
@@ -32,5 +38,16 @@ public class ReturController {
             @PathVariable String id,
             @Valid @RequestBody ReturPenolakanRequestDTO request) {
         return ResponseEntity.ok(returService.tolak(id, request, user));
+    }
+
+    @RequireRole({Role.ADMIN, Role.PENGURUS})
+    @GetMapping("/laporan")
+    public ResponseEntity<List<LaporanReturProdukResponseDTO>> laporan(
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+            @RequestParam(required = false) String geraiId) {
+        return ResponseEntity.ok(returService.laporan(startDate, endDate, geraiId));
     }
 }

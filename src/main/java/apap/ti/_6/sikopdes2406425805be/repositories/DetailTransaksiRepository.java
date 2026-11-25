@@ -56,4 +56,19 @@ List<Object[]> findProdukTerlaris(
         @Param("end") LocalDateTime end,
         @Param("geraiId") String geraiId,
         Pageable pageable);
+
+@Query("""
+        select d.produk.id, coalesce(sum(d.jumlah), 0L)
+        from DetailTransaksi d
+        where d.transaksi.status = :status
+          and d.transaksi.tanggalTransaksi >= :start
+          and d.transaksi.tanggalTransaksi < :end
+          and (cast(:geraiId as string) is null or d.transaksi.gerai.id = :geraiId)
+        group by d.produk.id
+        """)
+List<Object[]> sumJumlahPerProdukByPeriode(
+        @Param("status") TransaksiPenjualan.StatusTransaksi status,
+        @Param("start") LocalDateTime start,
+        @Param("end") LocalDateTime end,
+        @Param("geraiId") String geraiId);
 }
