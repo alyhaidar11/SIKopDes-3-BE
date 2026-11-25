@@ -19,6 +19,7 @@ import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
+import apap.ti._6.sikopdes2406425805be.dto.anggota.AnggotaResponseDTO;
 
 import java.net.URI;
 import java.util.ArrayList;
@@ -58,7 +59,6 @@ public class KeanggotaClient {
         return parseDaftar(kirim(uri, HttpMethod.GET, null, false));
     }
 
-    /** POST /api/internal/anggota/batch. Id yang tidak ada di KD1 tidak muncul pada hasil. */
     public Map<String, AnggotaRefDTO> batch(Collection<String> ids) {
         Map<String, AnggotaRefDTO> hasil = new HashMap<>();
         if (ids == null || ids.isEmpty()) {
@@ -74,7 +74,6 @@ public class KeanggotaClient {
         return hasil;
     }
 
-    /** GET /api/internal/anggota/{id}. 404 -> ResourceNotFoundException. */
     public AnggotaRefDTO detail(String anggotaId) {
         URI uri = UriComponentsBuilder.fromUriString(baseUrl)
                 .pathSegment("api", "internal", "anggota", anggotaId)
@@ -92,7 +91,6 @@ public class KeanggotaClient {
         return toRef(data);
     }
 
-    // izinkan404 = true -> 404 dikembalikan sebagai null; false -> dianggap KD1 bermasalah (503).
     private JsonNode kirim(URI uri, HttpMethod method, Object payload, boolean izinkan404) {
         HttpHeaders headers = new HttpHeaders();
         headers.set("X-API-KEY", apiKey);
@@ -139,5 +137,39 @@ public class KeanggotaClient {
     private String teks(JsonNode node, String field) {
         JsonNode value = node.get(field);
         return value == null || value.isNull() ? null : value.asString();
+    }
+
+    public List<AnggotaResponseDTO> daftar(String search, Boolean aktif) {
+        UriComponentsBuilder builder = UriComponentsBuilder.fromUriString(baseUrl + "/api/internal/anggota");
+        if (search != null && !search.isBlank()) {
+            builder.queryParam("search", search.trim());
+        }
+        if (aktif != null) {
+            builder.queryParam("aktif", aktif);
+        }
+        URI uri = builder.build().encode().toUri();
+
+        JsonNode body = kirim(uri, HttpMethod.GET, null, false);
+        JsonNode data = body.has("data") ? body.get("data") : body;
+        if (data == null || !data.isArray()) {
+            throw new ServiceUnavailableException(PESAN_TIDAK_TERSEDIA);
+        }
+        List<AnggotaResponseDTO> hasil = new ArrayList<>();
+        for (JsonNode node : data) {
+            hasil.add(toResponse(node));
+        }
+        return hasil;
+    }
+
+    private AnggotaResponseDTO toResponse(JsonNode node) {
+        JsonNode aktif = node.get("aktif");
+        return new AnggotaResponseDTO(
+                teks(node, "id"),
+                teks(node, "nomorAnggota"),
+                teks(node, "nama"),
+                teks(node, "email"),
+                teks(node, "telepon"),
+                teks(node, "statusKeanggotaan"),
+                aktif != null && !aktif.isNull() && aktif.asBoolean());
     }
 }
