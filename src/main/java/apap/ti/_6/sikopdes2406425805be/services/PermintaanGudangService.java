@@ -4,7 +4,9 @@ import apap.ti._6.sikopdes2406425805be.dto.permintaangudang.PermintaanGudangCrea
 import apap.ti._6.sikopdes2406425805be.dto.permintaangudang.PermintaanGudangItemRequestDTO;
 import apap.ti._6.sikopdes2406425805be.dto.permintaangudang.PermintaanGudangResponseDTO;
 import apap.ti._6.sikopdes2406425805be.dto.permintaangudang.PermintaanGudangListResponseDTO;
+import apap.ti._6.sikopdes2406425805be.dto.permintaangudang.PermintaanGudangPelacakanResponseDTO;
 import apap.ti._6.sikopdes2406425805be.exceptions.BadRequestException;
+import apap.ti._6.sikopdes2406425805be.exceptions.ForbiddenException;
 import apap.ti._6.sikopdes2406425805be.security.AuthUser;
 import org.springframework.stereotype.Service;
 
@@ -59,5 +61,20 @@ public class PermintaanGudangService {
         geraiService.getGeraiAktifById(geraiId); // 404 bila gerai tidak ada
         String filter = (status == null || status.isBlank()) ? null : status.trim();
         return gudangClient.daftarPermintaan(geraiId, filter);
+    }
+
+    public PermintaanGudangPelacakanResponseDTO lacak(String nomor, String batasGerai, boolean dibatasi) {
+        String no = nomor.trim();
+        if (dibatasi) {
+            if (batasGerai == null || batasGerai.isBlank()) {
+                throw new ForbiddenException("Akun kasir tidak terhubung ke gerai");
+            }
+            boolean milikGerai = gudangClient.daftarPermintaan(batasGerai, null).stream()
+                    .anyMatch(p -> no.equals(p.nomor()));
+            if (!milikGerai) {
+                throw new ForbiddenException("Permintaan bukan milik gerai Anda");
+            }
+        }
+        return gudangClient.pelacakan(no);
     }
 }

@@ -23,6 +23,8 @@ import tools.jackson.databind.json.JsonMapper;
 import apap.ti._6.sikopdes2406425805be.dto.permintaangudang.PermintaanGudangListItemDTO;
 import apap.ti._6.sikopdes2406425805be.dto.permintaangudang.PermintaanGudangListResponseDTO;
 import org.springframework.web.util.UriComponentsBuilder;
+import apap.ti._6.sikopdes2406425805be.dto.permintaangudang.PermintaanGudangPelacakanResponseDTO;
+import apap.ti._6.sikopdes2406425805be.exceptions.ResourceNotFoundException;
 
 import java.net.URI;
 import java.util.ArrayList;
@@ -90,6 +92,10 @@ public class GudangClient {
     }
 
     private JsonNode kirim(URI uri, HttpMethod method, Object payload) {
+        return kirim(uri, method, payload, false);
+    }
+
+    private JsonNode kirim(URI uri, HttpMethod method, Object payload, boolean notFoundJadi404) {
         HttpHeaders headers = new HttpHeaders();
         headers.set("X-API-KEY", apiKey);
         headers.setContentType(MediaType.APPLICATION_JSON);
@@ -105,6 +111,9 @@ public class GudangClient {
                     || e.getStatusCode().isSameCodeAs(HttpStatus.FORBIDDEN)) {
                 log.error("KD4 menolak API key untuk {} {}", method, uri);
                 throw new ServiceUnavailableException(PESAN_TIDAK_TERSEDIA);
+            }
+            if (notFoundJadi404 && e.getStatusCode().isSameCodeAs(HttpStatus.NOT_FOUND)) {
+                throw new ResourceNotFoundException("Permintaan tidak ditemukan");
             }
             throw new LayananDitolakException(PREFIKS_TOLAK + pesanDari(e));
         } catch (RestClientException e) {
@@ -217,5 +226,60 @@ public class GudangClient {
     private Integer angka(JsonNode node, String field) {
         JsonNode v = node == null ? null : node.get(field);
         return v == null || v.isNull() ? null : v.asInt();
+    }
+
+    public PermintaanGudangPelacakanResponseDTO pelacakan(String nomor) {
+        URI uri = UriComponentsBuilder
+                .fromUriString(baseUrl + "/api/internal/permintaan-gerai/{nomor}/pelacakan")
+                .buildAndExpand(nomor).encode().toUri();
+
+        JsonNode body = kirim(uri, HttpMethod.GET, null, true);
+        JsonNode d = body.hasNonNull("data") ? body.get("data") : body;
+        if (!d.isObject()) {
+            log.warn("Response pelacakan KD4 tidak valid: {}", body);
+            throw new ServiceUnavailableException(PESAN_TIDAK_TERSEDIA);
+        }
+
+        JsonNode trip = d.get("trip");
+        JsonNode kurir = d.get("kurir");
+        JsonNode pengiriman = d.get("pengiriman");
+        boolean adaTrip = trip != null && trip.isObject();
+        boolean adaKurir = kurir != null && kurir.isObject();
+        boolean adaKirim = pengiriman != null && pengiriman.isObject();
+
+        String statusPermintaan = pertama(d, "statusPermintaan", "status");
+        String statusPengiriman = pertama(d, "statusPengiriman");
+        if (statusPengiriman == null && adaKirim) statusPengiriman = teks(pengiriman, "status");
+
+        String nomorTrip = pertama(d, "nomorTrip");
+        if (nomorTrip == null && adaTrip) nomorTrip = pertama(trip, "nomor", "kode");
+
+        String namaKurir = pertama(d, "namaKurir");
+        if (namaKurir == null && adaKurir) namaKurir = teks(kurir, "nama");
+        if (namaKurir == null && adaTrip && trip.get("kurir") != null && trip.get("kurir").isObject()) {
+            namaKurir = teks(trip.get("kurir"), "nama");
+        }
+
+        Integer urutan = angka(d, "urutanDalamTrip");
+        if (urutan == null && adaKirim) urutan = angka(pengiriman, "urutanDalamTrip");
+
+        Integer jumlahGerai = angka(d, "jumlahGeraiDalamTrip");
+        if (jumlahGerai == null) jumlahGerai = angka(d, "jumlahGerai");
+
+        String estimasi = pertama(d, "estimasiTiba");
+        if (estimasi == null && adaKirim) estimasi = teks(pengiriman, "estimasiTiba");
+
+        return new PermintaanGudangPelacakanResponseDTO(
+                pertama(d, "nomor") != null ? pertama(d, "nomor") : nomor,
+                statusPermintaan, statusPengiriman, nomorTrip, namaKurir,
+                urutan, jumlahGerai, estimasi);
+    }
+
+    private String pertama(JsonNode node, String... fields) {
+        for (String f : fields) {
+            String v = teks(node, f);
+            if (v != null) return v;
+        }
+        return null;
     }
 }

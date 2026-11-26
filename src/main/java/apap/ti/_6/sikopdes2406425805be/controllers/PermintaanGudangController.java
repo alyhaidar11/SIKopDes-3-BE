@@ -3,6 +3,7 @@ package apap.ti._6.sikopdes2406425805be.controllers;
 import apap.ti._6.sikopdes2406425805be.dto.common.ApiResponse;
 import apap.ti._6.sikopdes2406425805be.dto.permintaangudang.PermintaanGudangCreateRequestDTO;
 import apap.ti._6.sikopdes2406425805be.dto.permintaangudang.PermintaanGudangListResponseDTO;
+import apap.ti._6.sikopdes2406425805be.dto.permintaangudang.PermintaanGudangPelacakanResponseDTO;
 import apap.ti._6.sikopdes2406425805be.dto.permintaangudang.PermintaanGudangResponseDTO;
 import apap.ti._6.sikopdes2406425805be.exceptions.BadRequestException;
 import apap.ti._6.sikopdes2406425805be.security.AuthUser;
@@ -10,6 +11,7 @@ import apap.ti._6.sikopdes2406425805be.security.RequireRole;
 import apap.ti._6.sikopdes2406425805be.security.Role;
 import apap.ti._6.sikopdes2406425805be.services.PermintaanGudangService;
 import jakarta.validation.Valid;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -62,5 +64,16 @@ public class PermintaanGudangController {
         return ResponseEntity.ok(ApiResponse.ok(
                 "Daftar permintaan ke gudang berhasil diambil",
                 permintaanGudangService.daftar(target, status)));
+    }
+
+    @RequireRole({Role.ADMIN, Role.PENGURUS, Role.KASIR})
+    @GetMapping("/{nomor}/pelacakan")
+    public ResponseEntity<ApiResponse<PermintaanGudangPelacakanResponseDTO>> pelacakan(
+            @RequestAttribute(AuthUser.REQUEST_ATTRIBUTE) AuthUser user,
+            @PathVariable String nomor) {
+        boolean kasir = user.role() == Role.KASIR;
+        return ResponseEntity.ok(ApiResponse.ok(
+                "Pelacakan pengiriman berhasil diambil",
+                permintaanGudangService.lacak(nomor, kasir ? user.geraiId() : null, kasir)));
     }
 }
