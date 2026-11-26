@@ -28,6 +28,11 @@ import apap.ti._6.sikopdes2406425805be.repositories.TransaksiPenjualanRepository
 import apap.ti._6.sikopdes2406425805be.security.AuthUser;
 import apap.ti._6.sikopdes2406425805be.dto.penjualan.ReturRingkasResponseDTO;
 import apap.ti._6.sikopdes2406425805be.repositories.ReturPenjualanRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import java.util.concurrent.locks.ReentrantLock;
 
 import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.domain.Sort;
@@ -67,6 +72,12 @@ public class PenjualanService {
 
     private final DetailReturRepository detailReturRepository;
     private final PengaturanReturService pengaturanReturService;
+    private static final Logger log = LoggerFactory.getLogger(PenjualanService.class);
+    private static final String KATEGORI_KLAIM = "SEMBAKO";
+
+    private final ReentrantLock checkoutLock = new ReentrantLock();
+    private final TagihanClient tagihanClient;
+    private final TransactionTemplate transactionTemplate;
 
     public PenjualanService(
             TransaksiPenjualanRepository transaksiPenjualanRepository,
@@ -78,7 +89,9 @@ public class PenjualanService {
             DetailReturRepository detailReturRepository,
             PengaturanReturService pengaturanReturService,
             KeanggotaClient keanggotaClient,
-            ReturPenjualanRepository returPenjualanRepository) {
+            ReturPenjualanRepository returPenjualanRepository,
+            TagihanClient tagihanClient,
+            PlatformTransactionManager transactionManager) {
         this.transaksiPenjualanRepository = transaksiPenjualanRepository;
         this.detailTransaksiRepository = detailTransaksiRepository;
         this.anggotaService = anggotaService;
@@ -89,6 +102,8 @@ public class PenjualanService {
         this.pengaturanReturService = pengaturanReturService;
         this.keanggotaClient = keanggotaClient;
         this.returPenjualanRepository = returPenjualanRepository;
+        this.tagihanClient = tagihanClient;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
     @Transactional(readOnly = true)
@@ -264,7 +279,6 @@ public List<PenjualanResponseDTO> getAll(
         return hasil;
     }
 
-    @Transactional
     public PenjualanDetailResponseDTO checkout(PenjualanCreateRequestDTO request, AuthUser user) {
         List<PenjualanItemRequestDTO> items = request.getItems();
         if (items == null || items.isEmpty()) {
@@ -274,36 +288,64 @@ public List<PenjualanResponseDTO> getAll(
             throw new BadRequestException("Gerai wajib dipilih");
         }
 
-        Gerai gerai = geraiService.getGeraiAktifById(request.getGeraiId().trim());
-
-        AnggotaRefDTO anggota = hasText(request.getAnggotaId())
-                ? keanggotaClient.detail(request.getAnggotaId().trim())
-                : null;
-
-        if (anggota != null
-                && !"AKTIF".equalsIgnoreCase(anggota.getStatusKeanggotaan())) {
-            throw new InactiveResourceException(
-                    "Anggota " + anggota.getNomorAnggota()
-                    + " berstatus TIDAK_AKTIF sehingga tidak dapat digunakan "
-                    + "pada transaksi. Jika sesuai, proses transaksi sebagai pembeli umum "
-                    + "tanpa memilih Anggota"
-            );
+        MetodePembayaran metode = parseMetodePembayaran(request.getMetodePembayaran());
+        if (metode == null) {
+            metode = MetodePembayaran.TUNAI;
         }
-        JenisHarga jenisHarga = anggota != null ? JenisHarga.ANGGOTA : JenisHarga.NORMAL;
+        final MetodePembayaran metodeFinal = metode;
+        final String anggotaId = hasText(request.getAnggotaId()) ? request.getAnggotaId().trim() : null;
+        if (metode == MetodePembayaran.TEMPO && anggotaId == null) {
+            throw new BadRequestException("Pembayaran TEMPO wajib memilih Anggota");
+        }
 
-        List<ItemCheckout> itemCheckout = validasiDanHitung(gerai, items, jenisHarga);
+        final Gerai gerai = geraiService.getGeraiAktifById(request.getGeraiId().trim());
+        final AnggotaRefDTO anggota = anggotaId != null ? ambilAnggotaAktif(anggotaId) : null;
+        final JenisHarga jenisHarga = anggota != null ? JenisHarga.ANGGOTA : JenisHarga.NORMAL;
 
-        long total = 0L;
+        final List<ItemCheckout> itemCheckout = validasiDanHitung(gerai, items, jenisHarga);
+        long hitung = 0L;
         for (ItemCheckout item : itemCheckout) {
-            total = tambah(total, item.subtotal(), item.produk());
+            hitung = tambah(hitung, item.subtotal(), item.produk());
         }
+        final long total = hitung;
+
+        // ---- Fase tulis: id -> klaim KD5 (TEMPO) -> simpan lokal satu transaksi ----
+        checkoutLock.lock();
+        String klaimId = null;
+        try {
+            final String id = nextTransaksiId();
+            if (metodeFinal == MetodePembayaran.TEMPO) {
+                klaimId = tagihanClient.buatKlaim(
+                        anggotaId, total, LocalDateTime.now(), KATEGORI_KLAIM,
+                        "Belanja di " + gerai.getNama() + " (" + id + ")", id);
+            }
+            final String klaimFinal = klaimId;
+            return transactionTemplate.execute(status ->
+                    simpanCheckout(id, gerai, anggota, anggotaId, metodeFinal, klaimFinal,
+                            jenisHarga, itemCheckout, total, user));
+        } catch (RuntimeException e) {
+            if (klaimId != null) {
+                batalkanKlaimKompensasi(klaimId, e);
+            }
+            throw e;
+        } finally {
+            checkoutLock.unlock();
+        }
+    }
+
+    private PenjualanDetailResponseDTO simpanCheckout(
+            String id, Gerai gerai, AnggotaRefDTO anggota, String anggotaId,
+            MetodePembayaran metode, String klaimId, JenisHarga jenisHarga,
+            List<ItemCheckout> itemCheckout, long total, AuthUser user) {
 
         TransaksiPenjualan transaksi = new TransaksiPenjualan();
-        transaksi.setId(nextTransaksiId());
+        transaksi.setId(id);
         transaksi.setGerai(gerai);
         transaksi.setKasirId(user.id());
         transaksi.setNamaKasir(user.nama());
-        transaksi.setAnggotaId(anggota != null ? request.getAnggotaId().trim() : null);
+        transaksi.setAnggotaId(anggota != null ? anggotaId : null);
+        transaksi.setMetodePembayaran(metode);
+        transaksi.setKlaimId(klaimId);
         transaksi.setStatus(StatusTransaksi.SELESAI);
         transaksi.setTotal(total);
         TransaksiPenjualan saved = transaksiPenjualanRepository.save(transaksi);
@@ -333,6 +375,32 @@ public List<PenjualanResponseDTO> getAll(
         }
 
         return buildDetail(saved, anggota);
+    }
+
+    private AnggotaRefDTO ambilAnggotaAktif(String anggotaId) {
+        AnggotaRefDTO anggota;
+        try {
+            anggota = keanggotaClient.detail(anggotaId);
+        } catch (ResourceNotFoundException e) {
+            throw new InactiveResourceException(e.getMessage());
+        }
+        if (!"AKTIF".equalsIgnoreCase(anggota.getStatusKeanggotaan())) {
+            throw new InactiveResourceException(
+                    "Anggota " + anggota.getNomorAnggota() + " berstatus "
+                    + anggota.getStatusKeanggotaan() + " sehingga tidak dapat digunakan pada transaksi. "
+                    + "Jika sesuai, proses transaksi sebagai pembeli umum tanpa memilih Anggota");
+        }
+        return anggota;
+    }
+
+    private void batalkanKlaimKompensasi(String klaimId, RuntimeException penyebab) {
+        try {
+            tagihanClient.batalkanKlaim(klaimId, "Kompensasi: checkout gagal disimpan di Gerai");
+            log.warn("Klaim {} dibatalkan karena checkout gagal: {}", klaimId, penyebab.getMessage());
+        } catch (RuntimeException ex) {
+            log.error("GAGAL membatalkan klaim {} setelah checkout gagal. Perlu pembatalan manual. Penyebab: {}",
+                    klaimId, ex.getMessage());
+        }
     }
 
     @Transactional

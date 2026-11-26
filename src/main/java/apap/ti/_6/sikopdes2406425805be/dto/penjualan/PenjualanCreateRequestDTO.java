@@ -13,6 +13,8 @@ public class PenjualanCreateRequestDTO {
 
     private String anggotaId;
 
+    private String metodePembayaran;
+
     @NotEmpty(message = "Minimal satu item harus dipilih")
     @Valid
     private List<PenjualanItemRequestDTO> items;
@@ -52,4 +54,7 @@ public class PenjualanCreateRequestDTO {
     public void setItems(List<PenjualanItemRequestDTO> items) {
         this.items = items;
     }
+
+    public String getMetodePembayaran() { return metodePembayaran; }
+    public void setMetodePembayaran(String metodePembayaran) { this.metodePembayaran = metodePembayaran; }
 }
