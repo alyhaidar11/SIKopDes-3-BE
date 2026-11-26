@@ -25,6 +25,8 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Component
 public class TagihanClient {
@@ -32,6 +34,7 @@ public class TagihanClient {
     private static final Logger log = LoggerFactory.getLogger(TagihanClient.class);
     private static final String PESAN_TIDAK_TERSEDIA = "Layanan Tagihan sedang tidak tersedia";
     private static final String PREFIKS_TOLAK = "[Tagihan] ";
+    private static final Pattern POLA_TAGIHAN = Pattern.compile("(?i)tagihan\\s+([A-Za-z0-9-]+)");
 
     private final RestTemplate restTemplate;
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
@@ -78,7 +81,19 @@ public class TagihanClient {
                 .build().encode().toUri();
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("alasan", alasan);
-        kirim(uri, payload);
+        try {
+            kirim(uri, payload);
+        } catch (LayananDitolakException e) {
+            String pesan = e.getMessage() == null ? "" : e.getMessage();
+            if (pesan.toLowerCase().contains("tagih")) {
+                Matcher m = POLA_TAGIHAN.matcher(pesan.substring(PREFIKS_TOLAK.length() <= pesan.length() ? PREFIKS_TOLAK.length() : 0));
+                if (m.find()) {
+                    throw new LayananDitolakException("Klaim sudah masuk tagihan " + m.group(1)
+                            + "; keluarkan dari tagihan terlebih dahulu");
+                }
+            }
+            throw e;
+        }
     }
 
     private JsonNode kirim(URI uri, Object payload) {

@@ -12,6 +12,7 @@ import apap.ti._6.sikopdes2406425805be.dto.penjualan.ReturTersediaResponseDTO.It
 import apap.ti._6.sikopdes2406425805be.exceptions.BadRequestException;
 import apap.ti._6.sikopdes2406425805be.exceptions.InactiveResourceException;
 import apap.ti._6.sikopdes2406425805be.exceptions.InvalidTransactionStatusException;
+import apap.ti._6.sikopdes2406425805be.exceptions.LayananDitolakException;
 import apap.ti._6.sikopdes2406425805be.exceptions.ResourceNotFoundException;
 import apap.ti._6.sikopdes2406425805be.exceptions.ServiceUnavailableException;
 import apap.ti._6.sikopdes2406425805be.models.DetailTransaksi;
@@ -403,19 +404,50 @@ public List<PenjualanResponseDTO> getAll(
         }
     }
 
-    @Transactional
-    public PenjualanDetailResponseDTO batal(String id, PembatalanPenjualanRequestDTO request) {
+    public PenjualanDetailResponseDTO batal(String id, PembatalanPenjualanRequestDTO request, AuthUser user) {
+        final String alasan = request.getAlasanPembatalan() == null ? "" : request.getAlasanPembatalan().trim();
+        if (alasan.isEmpty()) {
+            throw new BadRequestException("Alasan pembatalan wajib diisi");
+        }
+
+        record Prasyarat(String klaimId, MetodePembayaran metode) { }
+        Prasyarat p = transactionTemplate.execute(status -> {
+            TransaksiPenjualan t = transaksiPenjualanRepository.findById(id)
+                    .orElseThrow(() -> new ResourceNotFoundException("Transaksi", id));
+            user.requireGerai(t.getGerai().getId());
+            if (t.getStatus() != StatusTransaksi.SELESAI) {
+                throw new InvalidTransactionStatusException(t.getId(), t.getStatus());
+            }
+            periksaTidakAdaRetur(id);
+            return new Prasyarat(t.getKlaimId(), t.getMetodePembayaran());
+        });
+
+        boolean klaimDibatalkan = false;
+        if (p.metode() == MetodePembayaran.TEMPO && hasText(p.klaimId())) {
+            tagihanClient.batalkanKlaim(p.klaimId(), "Pembatalan transaksi " + id + ": " + alasan);
+            klaimDibatalkan = true;
+        }
+
+        try {
+            return transactionTemplate.execute(status -> simpanPembatalan(id, alasan));
+        } catch (RuntimeException e) {
+            if (klaimDibatalkan) {
+                log.error("Klaim {} sudah dibatalkan di KD5 tetapi pembatalan transaksi {} gagal disimpan: {}. "
+                        + "Kirim ulang permintaan batal (idempoten) setelah masalah diperbaiki.",
+                        p.klaimId(), id, e.getMessage());
+            }
+            throw e;
+        }
+    }
+
+    private PenjualanDetailResponseDTO simpanPembatalan(String id, String alasan) {
         TransaksiPenjualan transaksi = transaksiPenjualanRepository.findWithLockById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Transaksi", id));
 
         if (transaksi.getStatus() != StatusTransaksi.SELESAI) {
             throw new InvalidTransactionStatusException(transaksi.getId(), transaksi.getStatus());
         }
-
-        String alasan = request.getAlasanPembatalan() == null ? "" : request.getAlasanPembatalan().trim();
-        if (alasan.isEmpty()) {
-            throw new BadRequestException("Alasan pembatalan wajib diisi");
-        }
+        periksaTidakAdaRetur(id);
 
         List<DetailTransaksi> daftarDetail = new ArrayList<>(
                 detailTransaksiRepository.findByTransaksi_IdOrderByNamaProdukAsc(transaksi.getId()));
@@ -423,10 +455,7 @@ public List<PenjualanResponseDTO> getAll(
 
         for (DetailTransaksi detail : daftarDetail) {
             stokService.kembalikanStokDariPembatalan(
-                    transaksi.getGerai(),
-                    detail.getProduk(),
-                    detail.getJumlah(),
-                    transaksi.getId());
+                    transaksi.getGerai(), detail.getProduk(), detail.getJumlah(), transaksi.getId());
         }
 
         transaksi.setStatus(StatusTransaksi.DIBATALKAN);
@@ -435,6 +464,13 @@ public List<PenjualanResponseDTO> getAll(
         TransaksiPenjualan saved = transaksiPenjualanRepository.save(transaksi);
 
         return buildDetail(saved, ambilAnggota(saved));
+    }
+
+    private void periksaTidakAdaRetur(String transaksiId) {
+        if (returPenjualanRepository.existsByTransaksiIdAndStatusIn(
+                transaksiId, List.of(StatusRetur.SELESAI, StatusRetur.MENUNGGU_PERSETUJUAN))) {
+            throw new LayananDitolakException("Transaksi sudah memiliki retur");
+        }
     }
 
     private List<ItemCheckout> validasiDanHitung(

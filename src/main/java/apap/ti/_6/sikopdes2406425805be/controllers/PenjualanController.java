@@ -94,16 +94,9 @@ public class PenjualanController {
     @RequireRole({Role.ADMIN, Role.PENGURUS, Role.KASIR})
     @PutMapping("/{id}/batal")
     public ResponseEntity<PenjualanDetailResponseDTO> batal(
+            @RequestAttribute(AuthUser.REQUEST_ATTRIBUTE) AuthUser user,
             @PathVariable String id,
             @Valid @RequestBody PembatalanPenjualanRequestDTO request) {
-        return ResponseEntity.ok(penjualanService.batal(id, request));
-    }
-
-    @RequireRole({Role.ADMIN, Role.PENGURUS, Role.KASIR})
-    @GetMapping("/{id}/retur-tersedia")
-    public ResponseEntity<ReturTersediaResponseDTO> getReturTersedia(
-            @RequestAttribute(AuthUser.REQUEST_ATTRIBUTE) AuthUser user,
-            @PathVariable String id) {
-        return ResponseEntity.ok(penjualanService.getReturTersedia(id, user));
+        return ResponseEntity.ok(penjualanService.batal(id, request, user));
     }
 }
