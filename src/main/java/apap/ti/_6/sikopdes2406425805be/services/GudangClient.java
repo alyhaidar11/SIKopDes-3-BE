@@ -20,6 +20,9 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import apap.ti._6.sikopdes2406425805be.dto.permintaangudang.PermintaanGudangListItemDTO;
+import apap.ti._6.sikopdes2406425805be.dto.permintaangudang.PermintaanGudangListResponseDTO;
+import org.springframework.web.util.UriComponentsBuilder;
 
 import java.net.URI;
 import java.util.ArrayList;
@@ -34,7 +37,6 @@ public class GudangClient {
     private static final String PESAN_TIDAK_TERSEDIA = "Layanan Gudang sedang tidak tersedia";
     private static final String PREFIKS_TOLAK = "[Gudang] ";
 
-    /** Nama field produk pada item payload KD4. Ubah di sini bila KD4 memakai nama lain (mis. "barangId"). */
     private static final String FIELD_PRODUK = "produkId";
     private static final String FIELD_JUMLAH = "jumlahDiminta";
 
@@ -129,5 +131,91 @@ public class GudangClient {
         }
         JsonNode value = node.get(field);
         return value == null || value.isNull() ? null : value.asString();
+    }
+
+        public List<PermintaanGudangListResponseDTO> daftarPermintaan(String geraiId, String status) {
+        UriComponentsBuilder builder = UriComponentsBuilder
+                .fromUriString(baseUrl + "/api/internal/permintaan-gerai")
+                .queryParam("geraiId", geraiId);
+        String filter = (status == null || status.isBlank()) ? null : status.trim();
+        if (filter != null) {
+            builder.queryParam("status", filter);
+        }
+        URI uri = builder.build().encode().toUri();
+
+        JsonNode body = kirim(uri, HttpMethod.GET, null);
+        JsonNode data = body.hasNonNull("data") ? body.get("data") : body;
+        if (data.isObject() && data.hasNonNull("content")) {
+            data = data.get("content");
+        }
+        if (!data.isArray()) {
+            log.warn("Response daftar permintaan KD4 bukan array: {}", body);
+            throw new ServiceUnavailableException(PESAN_TIDAK_TERSEDIA);
+        }
+
+        Map<String, JsonNode> header = new LinkedHashMap<>();
+        Map<String, List<JsonNode>> itemNodes = new LinkedHashMap<>();
+        for (JsonNode row : data) {
+            String nomor = teks(row, "nomor");
+            if (nomor == null) {
+                continue;
+            }
+            if (filter != null && !filter.equalsIgnoreCase(teks(row, "status"))) {
+                continue;
+            }
+            header.putIfAbsent(nomor, row);
+            List<JsonNode> list = itemNodes.computeIfAbsent(nomor, k -> new ArrayList<>());
+            JsonNode nested = row.get("items");
+            if (nested != null && nested.isArray()) {
+                nested.forEach(list::add);
+            } else if (row.hasNonNull("namaProduk") || row.hasNonNull("produk")) {
+                list.add(row); 
+            }
+        }
+
+        List<PermintaanGudangListResponseDTO> hasil = new ArrayList<>();
+        for (Map.Entry<String, JsonNode> e : header.entrySet()) {
+            JsonNode h = e.getValue();
+            JsonNode kirim = h.get("pengiriman"); 
+            boolean adaKirim = kirim != null && kirim.isObject();
+
+            String statusKirim = adaKirim ? teks(kirim, "status") : teks(h, "statusPengiriman");
+            String nomorKirim = adaKirim ? teks(kirim, "nomor") : teks(h, "nomorPengiriman");
+
+            List<PermintaanGudangListItemDTO> items = itemNodes.get(e.getKey()).stream()
+                    .map(this::petakanItem)
+                    .toList();
+
+            hasil.add(new PermintaanGudangListResponseDTO(
+                    e.getKey(),
+                    namaGudang(h.get("gudang")),
+                    items,
+                    teks(h, "status"),
+                    statusKirim,
+                    nomorKirim,
+                    teks(h, "tanggal")));
+        }
+        return hasil;
+    }
+
+    private PermintaanGudangListItemDTO petakanItem(JsonNode r) {
+        String nama = teks(r, "namaProduk");
+        if (nama == null) {
+            JsonNode p = r.get("produk");
+            nama = (p != null && p.isObject()) ? teks(p, "nama") : teks(r, "produk");
+        }
+        return new PermintaanGudangListItemDTO(nama, angka(r, "jumlahDiminta"), angka(r, "jumlahDisetujui"));
+    }
+
+    private String namaGudang(JsonNode g) {
+        if (g == null || g.isNull()) {
+            return null;
+        }
+        return g.isObject() ? teks(g, "nama") : g.asString();
+    }
+
+    private Integer angka(JsonNode node, String field) {
+        JsonNode v = node == null ? null : node.get(field);
+        return v == null || v.isNull() ? null : v.asInt();
     }
 }

@@ -3,6 +3,7 @@ package apap.ti._6.sikopdes2406425805be.services;
 import apap.ti._6.sikopdes2406425805be.dto.permintaangudang.PermintaanGudangCreateRequestDTO;
 import apap.ti._6.sikopdes2406425805be.dto.permintaangudang.PermintaanGudangItemRequestDTO;
 import apap.ti._6.sikopdes2406425805be.dto.permintaangudang.PermintaanGudangResponseDTO;
+import apap.ti._6.sikopdes2406425805be.dto.permintaangudang.PermintaanGudangListResponseDTO;
 import apap.ti._6.sikopdes2406425805be.exceptions.BadRequestException;
 import apap.ti._6.sikopdes2406425805be.security.AuthUser;
 import org.springframework.stereotype.Service;
@@ -52,5 +53,11 @@ public class PermintaanGudangService {
                 : request.catatan().trim();
 
         return gudangClient.buatPermintaan(gudangId, geraiId, items, catatan, user.username());
+    }
+
+    public List<PermintaanGudangListResponseDTO> daftar(String geraiId, String status) {
+        geraiService.getGeraiAktifById(geraiId); // 404 bila gerai tidak ada
+        String filter = (status == null || status.isBlank()) ? null : status.trim();
+        return gudangClient.daftarPermintaan(geraiId, filter);
     }
 }
