@@ -17,6 +17,7 @@ variables:
 build-app:
   stage: build
   extends: .buildah-login
+  retry: 2
   script:
     - buildah build --platform=linux/amd64 -t "$APP_IMAGE" .
     - buildah push "$APP_IMAGE"
