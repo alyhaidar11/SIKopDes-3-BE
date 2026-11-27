@@ -7,8 +7,11 @@ import apap.ti._6.sikopdes2406425805be.security.RequireRole;
 import apap.ti._6.sikopdes2406425805be.security.Role;
 import apap.ti._6.sikopdes2406425805be.services.ReturService;
 import jakarta.validation.Valid;
+
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -22,6 +25,7 @@ import java.time.LocalDate;
 import java.util.List;
 import apap.ti._6.sikopdes2406425805be.dto.retur.ReturListResponseDTO;
 import apap.ti._6.sikopdes2406425805be.dto.retur.ReturDetailResponseDTO;
+import apap.ti._6.sikopdes2406425805be.dto.retur.ReturCreateRequestDTO;
 
 @RestController
 @RequestMapping("/api/retur")
@@ -77,5 +81,13 @@ public class ReturController {
             @RequestAttribute(AuthUser.REQUEST_ATTRIBUTE) AuthUser user,
             @PathVariable String id) {
         return ResponseEntity.ok(returService.getDetail(id, user));
+    }
+
+    @RequireRole({Role.ADMIN, Role.PENGURUS, Role.KASIR})
+    @PostMapping
+    public ResponseEntity<ReturResponseDTO> buat(
+            @RequestAttribute(AuthUser.REQUEST_ATTRIBUTE) AuthUser user,
+            @Valid @RequestBody ReturCreateRequestDTO request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(returService.buat(request, user));
     }
 }

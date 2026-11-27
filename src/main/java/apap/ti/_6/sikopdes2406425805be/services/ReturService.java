@@ -24,6 +24,26 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import java.util.ArrayList;
 import java.util.Locale;
+import apap.ti._6.sikopdes2406425805be.dto.retur.ReturCreateRequestDTO;
+import apap.ti._6.sikopdes2406425805be.dto.retur.ReturItemRequestDTO;
+import apap.ti._6.sikopdes2406425805be.exceptions.LayananDitolakException;
+import apap.ti._6.sikopdes2406425805be.models.DetailRetur;
+import apap.ti._6.sikopdes2406425805be.models.DetailTransaksi;
+import apap.ti._6.sikopdes2406425805be.models.PengaturanRetur;
+import apap.ti._6.sikopdes2406425805be.models.TransaksiPenjualan;
+import apap.ti._6.sikopdes2406425805be.models.TransaksiPenjualan.MetodePembayaran;
+import apap.ti._6.sikopdes2406425805be.repositories.TransaksiPenjualanRepository;
+import apap.ti._6.sikopdes2406425805be.security.Role;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -36,21 +56,39 @@ public class ReturService {
 
     private static final LocalDate DEFAULT_START = LocalDate.of(2000, 1, 1);
     private static final LocalDate DEFAULT_END = LocalDate.of(2100, 12, 31);
+    private static final Logger log = LoggerFactory.getLogger(ReturService.class);
+    private static final String RETUR_ID_PREFIX = "RTR";
 
     private final ReturPenjualanRepository returPenjualanRepository;
     private final DetailReturRepository detailReturRepository;
     private final DetailTransaksiRepository detailTransaksiRepository;
     private final GeraiService geraiService;
+    private final TransaksiPenjualanRepository transaksiPenjualanRepository;
+    private final PengaturanReturService pengaturanReturService;
+    private final StokService stokService;
+    private final TagihanClient tagihanClient;
+    private final TransactionTemplate transactionTemplate;
+    private final ReentrantLock returLock = new ReentrantLock();
 
     public ReturService(
             ReturPenjualanRepository returPenjualanRepository,
             DetailReturRepository detailReturRepository,
             DetailTransaksiRepository detailTransaksiRepository,
-            GeraiService geraiService) {
+            GeraiService geraiService,
+            TransaksiPenjualanRepository transaksiPenjualanRepository,
+            PengaturanReturService pengaturanReturService,
+            StokService stokService,
+            TagihanClient tagihanClient,
+            PlatformTransactionManager transactionManager) {
         this.returPenjualanRepository = returPenjualanRepository;
         this.detailReturRepository = detailReturRepository;
         this.detailTransaksiRepository = detailTransaksiRepository;
         this.geraiService = geraiService;
+        this.transaksiPenjualanRepository = transaksiPenjualanRepository;
+        this.pengaturanReturService = pengaturanReturService;
+        this.stokService = stokService;
+        this.tagihanClient = tagihanClient;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
     @Transactional
@@ -218,5 +256,168 @@ public class ReturService {
 
     private boolean hasText(String s) {
         return s != null && !s.isBlank();
+    }
+
+
+    private record ItemRencana(String detailId, int jumlah, KondisiBarang kondisi, long nilai) { }
+    private record Rencana(String transaksiId, String klaimId, MetodePembayaran metode,
+                        long total, boolean menunggu, List<ItemRencana> items) { }
+    private record Keputusan(MetodeRefund metode, String koreksiId) { }
+
+    public ReturResponseDTO buat(ReturCreateRequestDTO request, AuthUser user) {
+        Set<String> unik = new HashSet<>();
+        for (ReturItemRequestDTO i : request.getItems()) {
+            if (!unik.add(i.getDetailTransaksiId().trim())) {
+                throw new BadRequestException("Detail transaksi " + i.getDetailTransaksiId().trim()
+                        + " muncul lebih dari satu kali");
+            }
+        }
+        final String transaksiId = request.getTransaksiId().trim();
+        final String alasan = request.getAlasan().trim();
+
+        returLock.lock();
+        String koreksiId = null;
+        try {
+            final Rencana rencana = transactionTemplate.execute(
+                    s -> susunRencana(transaksiId, request, user, false));
+            final String returId = nextReturId();
+
+            MetodeRefund metode = null;
+            if (!rencana.menunggu()) {
+                metode = MetodeRefund.TUNAI;
+                if (rencana.metode() == MetodePembayaran.TEMPO && hasText(rencana.klaimId())) {
+                    TagihanClient.HasilKoreksi h = tagihanClient.koreksiKlaim(
+                            rencana.klaimId(), rencana.total(), returId);
+                    if (!h.klaimLunas()) {
+                        metode = MetodeRefund.KOREKSI_KLAIM;
+                        koreksiId = h.koreksiId();
+                    }
+                }
+            }
+            final Keputusan k = new Keputusan(metode, koreksiId);
+            return transactionTemplate.execute(
+                    s -> simpanRetur(returId, alasan, transaksiId, request, user, k));
+        } catch (RuntimeException e) {
+            if (koreksiId != null) {
+                try {
+                    tagihanClient.batalkanKoreksi(koreksiId, "Kompensasi: retur gagal disimpan di Gerai");
+                    log.warn("Koreksi {} dibatalkan karena retur gagal disimpan: {}", koreksiId, e.getMessage());
+                } catch (RuntimeException ex) {
+                    log.error("GAGAL membatalkan koreksi klaim {}. Perlu pembatalan manual. Penyebab: {}",
+                            koreksiId, ex.getMessage());
+                }
+            }
+            throw e;
+        } finally {
+            returLock.unlock();
+        }
+    }
+
+    private Rencana susunRencana(String transaksiId, ReturCreateRequestDTO request,
+                                AuthUser user, boolean lock) {
+        TransaksiPenjualan t = (lock
+                ? transaksiPenjualanRepository.findWithLockById(transaksiId)
+                : transaksiPenjualanRepository.findById(transaksiId))
+                .orElseThrow(() -> new ResourceNotFoundException("Transaksi", transaksiId));
+
+        user.requireGerai(t.getGerai().getId());
+
+        if (t.getStatus() != StatusTransaksi.SELESAI) {
+            throw new LayananDitolakException("Transaksi " + t.getId() + " berstatus "
+                    + t.getStatus() + " sehingga tidak dapat diretur. Hanya transaksi SELESAI yang dapat diretur");
+        }
+
+        PengaturanRetur p = pengaturanReturService.getPengaturanEntity();
+        LocalDate batas = t.getTanggalTransaksi().toLocalDate().plusDays(p.getBatasHariRetur());
+        if (LocalDate.now().isAfter(batas)) {
+            throw new LayananDitolakException("Transaksi melewati batas waktu retur "
+                    + p.getBatasHariRetur() + " hari (batas terakhir " + batas + ")");
+        }
+
+        Map<String, DetailTransaksi> detail = mapDetail(t.getId());
+        List<ItemRencana> items = new ArrayList<>();
+        long total = 0L;
+        for (ReturItemRequestDTO i : request.getItems()) {
+            String did = i.getDetailTransaksiId().trim();
+            DetailTransaksi dt = detail.get(did);
+            if (dt == null) {
+                throw new BadRequestException("Detail transaksi " + did
+                        + " tidak termasuk dalam transaksi " + t.getId());
+            }
+            if (i.getJumlah() == null || i.getJumlah() <= 0) {
+                throw new BadRequestException("Jumlah retur untuk " + dt.getNamaProduk() + " harus lebih dari 0");
+            }
+            long sudah = detailReturRepository.sumJumlahByDetailTransaksi(
+                    did, List.of(StatusRetur.SELESAI, StatusRetur.MENUNGGU_PERSETUJUAN));
+            if (sudah + i.getJumlah() > dt.getJumlah()) {
+                throw new BadRequestException("Jumlah retur " + dt.getNamaProduk() + " melebihi sisa yang dapat diretur ("
+                        + (dt.getJumlah() - sudah) + " dari " + dt.getJumlah() + " dibeli)");
+            }
+            long nilai;
+            try {
+                nilai = Math.multiplyExact(dt.getHargaSatuan(), (long) i.getJumlah());
+                total = Math.addExact(total, nilai);
+            } catch (ArithmeticException e) {
+                throw new BadRequestException("Nilai retur terlalu besar");
+            }
+            items.add(new ItemRencana(did, i.getJumlah(), i.getKondisi(), nilai));
+        }
+
+        boolean menunggu = user.role() == Role.KASIR && total > p.getBatasPersetujuan();
+        return new Rencana(t.getId(), t.getKlaimId(), t.getMetodePembayaran(), total, menunggu, items);
+    }
+
+    private ReturResponseDTO simpanRetur(String returId, String alasan, String transaksiId,
+                                        ReturCreateRequestDTO request, AuthUser user, Keputusan k) {
+        // validasi ulang dengan lock pada transaksi
+        Rencana rencana = susunRencana(transaksiId, request, user, true);
+        TransaksiPenjualan t = transaksiPenjualanRepository.findById(transaksiId).orElseThrow();
+        Map<String, DetailTransaksi> detail = mapDetail(transaksiId);
+
+        ReturPenjualan r = new ReturPenjualan();
+        r.setId(returId);
+        r.setTransaksi(t);
+        r.setAlasan(alasan);
+        r.setStatus(rencana.menunggu() ? StatusRetur.MENUNGGU_PERSETUJUAN : StatusRetur.SELESAI);
+        r.setMetodeRefund(rencana.menunggu() ? null : k.metode());
+        r.setKoreksiKlaimId(k.koreksiId());
+        r.setTotalRefund(rencana.total());
+        r.setDibuatOleh(user.nama());
+
+        for (ItemRencana ir : rencana.items()) {
+            DetailRetur d = new DetailRetur();
+            d.setDetailTransaksi(detail.get(ir.detailId()));
+            d.setJumlah(ir.jumlah());
+            d.setKondisi(ir.kondisi());
+            d.setNilaiRefund(ir.nilai());
+            r.addDetail(d);
+        }
+        ReturPenjualan saved = returPenjualanRepository.save(r);
+
+        if (!rencana.menunggu()) {
+            List<ItemRencana> baik = rencana.items().stream()
+                    .filter(ir -> ir.kondisi() == KondisiBarang.BAIK)
+                    .sorted(Comparator.comparing(ir -> detail.get(ir.detailId()).getProduk().getId()))
+                    .toList();
+            for (ItemRencana ir : baik) {
+                DetailTransaksi dt = detail.get(ir.detailId());
+                stokService.tambahStokDariRetur(t.getGerai(), dt.getProduk(), ir.jumlah(), returId);
+            }
+        }
+        return ReturResponseDTO.fromEntity(saved);
+    }
+
+    private Map<String, DetailTransaksi> mapDetail(String transaksiId) {
+        return detailTransaksiRepository.findByTransaksi_IdOrderByNamaProdukAsc(transaksiId).stream()
+                .collect(Collectors.toMap(DetailTransaksi::getId, Function.identity()));
+    }
+
+    private String nextReturId() {
+        int n = returPenjualanRepository.findMaxId()
+                .map(id -> id.replaceAll("\\D", ""))
+                .filter(s -> !s.isEmpty())
+                .map(Integer::parseInt)
+                .orElse(0);
+        return RETUR_ID_PREFIX + String.format("%05d", n + 1);
     }
 }

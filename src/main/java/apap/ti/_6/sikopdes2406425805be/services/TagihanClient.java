@@ -75,6 +75,44 @@ public class TagihanClient {
         return klaimId;
     }
 
+    public static class KlaimLunasException extends LayananDitolakException {
+        public KlaimLunasException(String pesan) { super(pesan); }
+    }
+
+    public record HasilKoreksi(String koreksiId, boolean klaimLunas) { }
+
+    public HasilKoreksi koreksiKlaim(String klaimId, long nominal, String referensiId) {
+        URI uri = UriComponentsBuilder.fromUriString(baseUrl)
+                .pathSegment("api", "internal", "klaim", klaimId, "koreksi")
+                .build().encode().toUri();
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("nominal", nominal);
+        payload.put("referensiId", referensiId);
+        try {
+            JsonNode body = kirim(uri, payload);
+            JsonNode data = body.hasNonNull("data") ? body.get("data") : body;
+            String id = teks(data, "id");
+            if (id == null) id = teks(data, "koreksiId");
+            if (id == null) id = teks(data, "koreksiKlaimId");
+            if (id == null) {
+                log.warn("Response koreksi KD5 tidak memuat id: {}", body);
+                throw new ServiceUnavailableException(PESAN_TIDAK_TERSEDIA);
+            }
+            return new HasilKoreksi(id, false);
+        } catch (KlaimLunasException e) {
+            return new HasilKoreksi(null, true);
+        }
+    }
+
+    public void batalkanKoreksi(String koreksiId, String alasan) {
+        URI uri = UriComponentsBuilder.fromUriString(baseUrl)
+                .pathSegment("api", "internal", "koreksi-klaim", koreksiId, "batal")
+                .build().encode().toUri();
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("alasan", alasan);
+        kirim(uri, payload);
+    }
+
     public void batalkanKlaim(String klaimId, String alasan) {
         URI uri = UriComponentsBuilder.fromUriString(baseUrl)
                 .pathSegment("api", "internal", "klaim", klaimId, "batal")
@@ -112,6 +150,11 @@ public class TagihanClient {
                     || e.getStatusCode().isSameCodeAs(HttpStatus.FORBIDDEN)) {
                 log.error("KD5 menolak API key untuk POST {}", uri);
                 throw new ServiceUnavailableException(PESAN_TIDAK_TERSEDIA);
+            }
+            if (e.getStatusCode().isSameCodeAs(HttpStatus.CONFLICT)
+                    && e.getResponseBodyAsString() != null
+                    && e.getResponseBodyAsString().contains("KLAIM_LUNAS")) {
+                throw new KlaimLunasException(PREFIKS_TOLAK + pesanDari(e));
             }
             throw new LayananDitolakException(PREFIKS_TOLAK + pesanDari(e));
         } catch (RestClientException e) {

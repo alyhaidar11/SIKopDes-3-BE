@@ -424,7 +424,6 @@ public class StokService {
         return hasText(s) ? s.trim() : null;
     }
 
-    /** Format ID: prefix + 4 digit (STK0001, MTS0001, ...). */
     private String nextId(String prefix, Optional<String> lastId) {
         int last = lastId.map(id -> {
             try {
@@ -439,5 +438,15 @@ public class StokService {
             throw new IllegalStateException("Kapasitas ID " + prefix + " sudah penuh");
         }
         return prefix + String.format("%0" + ID_DIGITS + "d", next);
+    }
+
+    @Transactional
+    public void tambahStokDariRetur(Gerai gerai, Produk produk, int jumlah, String returId) {
+        Optional<StokGerai> stok = cariStokDenganLock(gerai, produk);
+        int sebelum = stok.map(StokGerai::getJumlah).orElse(0);
+
+        catatPerubahan(gerai, produk, stok, sebelum + jumlah,
+                JenisMutasi.MASUK, jumlah, SumberMutasi.RETUR_PENJUALAN, returId,
+                "Retur penjualan " + returId);
     }
 }
