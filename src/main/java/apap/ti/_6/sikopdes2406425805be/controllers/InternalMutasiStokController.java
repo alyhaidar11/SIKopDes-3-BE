@@ -12,6 +12,8 @@ import apap.ti._6.sikopdes2406425805be.dto.mutasistok.PenerimaanStokRequestDTO;
 import apap.ti._6.sikopdes2406425805be.dto.mutasistok.PenerimaanStokResponseDTO;
 import apap.ti._6.sikopdes2406425805be.services.StokService;
 import jakarta.validation.Valid;
+import java.util.List;
+
 
 
 @RestController
@@ -25,7 +27,7 @@ public class InternalMutasiStokController {
     }
 
     @PostMapping("/penerimaan")
-    public ResponseEntity<ApiResponse<PenerimaanStokResponseDTO>> penerimaan(
+    public ResponseEntity<ApiResponse<List<PenerimaanStokResponseDTO>>> penerimaan(
             @Valid @RequestBody PenerimaanStokRequestDTO request) {
         StokService.PenerimaanResult hasil = stokService.catatPenerimaanGudang(request);
 

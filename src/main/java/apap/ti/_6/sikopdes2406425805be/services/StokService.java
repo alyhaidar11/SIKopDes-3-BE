@@ -25,9 +25,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.HashSet;
+import java.util.Set;
 
 @Service
 public class StokService {
@@ -265,38 +268,62 @@ public class StokService {
                 "Pembatalan transaksi " + transaksiId);
     }
 
-    public record PenerimaanResult(PenerimaanStokResponseDTO mutasi, boolean baru) {}
+    public record PenerimaanResult(List<PenerimaanStokResponseDTO> mutasi, boolean baru) {}
 
     @Transactional
     public PenerimaanResult catatPenerimaanGudang(PenerimaanStokRequestDTO req) {
         String referensiId = req.referensiId().trim();
 
-        Optional<MutasiStok> sudahAda = cariPenerimaan(referensiId);
-        if (sudahAda.isPresent()) {
-            return new PenerimaanResult(PenerimaanStokResponseDTO.fromEntity(sudahAda.get()), false);
+        Set<String> seen = new HashSet<>();
+        for (PenerimaanStokRequestDTO.ItemDTO item : req.items()) {
+            if (!seen.add(item.produkId().trim())) {
+                throw new BadRequestException("produkId duplikat: " + item.produkId().trim());
+            }
         }
 
-        Gerai gerai = geraiService.getGeraiAktifById(req.geraiId().trim());       
-        Produk produk = produkService.getProdukAktifById(req.produkId().trim());  
-
-        Optional<StokGerai> stok = cariStokDenganLock(gerai, produk);
-
-        sudahAda = cariPenerimaan(referensiId);
-        if (sudahAda.isPresent()) {
-            return new PenerimaanResult(PenerimaanStokResponseDTO.fromEntity(sudahAda.get()), false);
+        List<MutasiStok> sudahAda = cariPenerimaan(referensiId);
+        if (!sudahAda.isEmpty()) {
+            return new PenerimaanResult(toResponse(sudahAda), false);
         }
 
-        int sebelum = stok.map(StokGerai::getJumlah).orElse(0);
-        MutasiStok mutasi = catatPerubahan(gerai, produk, stok, sebelum + req.jumlah(),
-                JenisMutasi.MASUK, req.jumlah(), SumberMutasi.PENGIRIMAN_GUDANG,
-                referensiId, normalize(req.keterangan()), DICATAT_OLEH_SISTEM);
+        Gerai gerai = geraiService.getGeraiAktifById(req.geraiId().trim());
+        List<Produk> produkList = new ArrayList<>();
+        for (PenerimaanStokRequestDTO.ItemDTO item : req.items()) {
+            produkList.add(produkService.getProdukAktifById(item.produkId().trim()));
+        }
 
-        return new PenerimaanResult(PenerimaanStokResponseDTO.fromEntity(mutasi), true);
+        String keterangan = normalize(req.keterangan());
+        List<MutasiStok> hasil = new ArrayList<>();
+
+        for (int i = 0; i < req.items().size(); i++) {
+            PenerimaanStokRequestDTO.ItemDTO item = req.items().get(i);
+            Produk produk = produkList.get(i);
+
+            Optional<StokGerai> stok = cariStokDenganLock(gerai, produk);
+
+            if (i == 0) {
+                sudahAda = cariPenerimaan(referensiId);
+                if (!sudahAda.isEmpty()) {
+                    return new PenerimaanResult(toResponse(sudahAda), false);
+                }
+            }
+
+            int sebelum = stok.map(StokGerai::getJumlah).orElse(0);
+            hasil.add(catatPerubahan(gerai, produk, stok, sebelum + item.jumlah(),
+                    JenisMutasi.MASUK, item.jumlah(), SumberMutasi.PENGIRIMAN_GUDANG,
+                    referensiId, keterangan, DICATAT_OLEH_SISTEM));
+        }
+
+        return new PenerimaanResult(toResponse(hasil), true);
     }
 
-    private Optional<MutasiStok> cariPenerimaan(String referensiId) {
-        return mutasiStokRepository.findFirstByReferensiIdAndSumber(
+    private List<MutasiStok> cariPenerimaan(String referensiId) {
+        return mutasiStokRepository.findByReferensiIdAndSumber(
                 referensiId, SumberMutasi.PENGIRIMAN_GUDANG);
+    }
+
+    private List<PenerimaanStokResponseDTO> toResponse(List<MutasiStok> list) {
+        return list.stream().map(PenerimaanStokResponseDTO::fromEntity).toList();
     }
 
     private MutasiStok catatPerubahan(

@@ -1,6 +1,8 @@
 package apap.ti._6.sikopdes2406425805be.repositories;
 
 import apap.ti._6.sikopdes2406425805be.models.MutasiStok;
+import apap.ti._6.sikopdes2406425805be.models.MutasiStok.SumberMutasi;
+
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -27,6 +29,8 @@ public interface MutasiStokRepository
 
     Optional<MutasiStok> findTopByOrderByIdDesc();
 
+    List<MutasiStok> findByReferensiIdAndSumber(String referensiId, SumberMutasi sumber);
+    
     @Override
     @EntityGraph(attributePaths = {"gerai", "produk"})
     List<MutasiStok> findAll(Specification<MutasiStok> spec, Sort sort);
