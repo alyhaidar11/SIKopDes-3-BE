@@ -30,12 +30,19 @@ deploy:
   image: alpine:3.23.4
   resource_group: production
   before_script:
-    - chmod 400 "$SSH_PRIVATE_KEY"
     - apk add --no-cache openssh-client
+    - mkdir -p "$HOME/.ssh"
+    - |
+      if [ -f "$SSH_PRIVATE_KEY" ]; then
+        cp "$SSH_PRIVATE_KEY" "$HOME/.ssh/deploy_key"
+      else
+        printf '%s\n' "$SSH_PRIVATE_KEY" > "$HOME/.ssh/deploy_key"
+      fi
+    - chmod 400 "$HOME/.ssh/deploy_key"
   script:
     - |
       escape() { printf '%s' "$1" | sed "s/'/'\\\\''/g"; }
-      ssh -T -o StrictHostKeyChecking=no -p "$SSH_PORT" -i "$SSH_PRIVATE_KEY" "$SSH_USER@$SSH_HOST" << EOF
+      ssh -T -o StrictHostKeyChecking=no -p "$SSH_PORT" -i "$HOME/.ssh/deploy_key" "$SSH_USER@$SSH_HOST" << EOF
       set -e
       docker network inspect '$DOCKER_NETWORK' > /dev/null
       printf '%s' '$(escape "$DOCKERHUB_PASSWORD")' | docker login docker.io -u '$DOCKERHUB_USERNAME' --password-stdin
