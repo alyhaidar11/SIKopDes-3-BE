@@ -90,4 +90,12 @@ public class ReturController {
             @Valid @RequestBody ReturCreateRequestDTO request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(returService.buat(request, user));
     }
+
+    @RequireRole({Role.ADMIN, Role.PENGURUS})
+    @PutMapping("/{id}/setujui")
+    public ResponseEntity<ReturResponseDTO> setujui(
+            @RequestAttribute(AuthUser.REQUEST_ATTRIBUTE) AuthUser user,
+            @PathVariable String id) {
+        return ResponseEntity.ok(returService.setujui(id, user));
+    }
 }

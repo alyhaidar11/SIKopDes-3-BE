@@ -420,4 +420,90 @@ public class ReturService {
                 .orElse(0);
         return RETUR_ID_PREFIX + String.format("%05d", n + 1);
     }
+
+    private record PrasyaratSetuju(String klaimId, MetodePembayaran metode, long total) { }
+
+    public ReturResponseDTO setujui(String id, AuthUser user) {
+        returLock.lock();
+        String koreksiId = null;
+        try {
+            final PrasyaratSetuju p = transactionTemplate.<PrasyaratSetuju>execute(s -> periksaSetujui(id));
+
+            MetodeRefund metode = MetodeRefund.TUNAI;
+            if (p.metode() == MetodePembayaran.TEMPO && hasText(p.klaimId())) {
+                TagihanClient.HasilKoreksi h = tagihanClient.koreksiKlaim(p.klaimId(), p.total(), id);
+                if (!h.klaimLunas()) {
+                    metode = MetodeRefund.KOREKSI_KLAIM;
+                    koreksiId = h.koreksiId();
+                }
+            }
+            final Keputusan k = new Keputusan(metode, koreksiId);
+            return transactionTemplate.<ReturResponseDTO>execute(s -> simpanPersetujuan(id, user, k));
+        } catch (RuntimeException e) {
+            if (koreksiId != null) {
+                try {
+                    tagihanClient.batalkanKoreksi(koreksiId, "Kompensasi: persetujuan retur gagal disimpan di Gerai");
+                    log.warn("Koreksi {} dibatalkan karena persetujuan retur {} gagal: {}", koreksiId, id, e.getMessage());
+                } catch (RuntimeException ex) {
+                    log.error("GAGAL membatalkan koreksi klaim {}. Perlu pembatalan manual. Penyebab: {}",
+                            koreksiId, ex.getMessage());
+                }
+            }
+            throw e;
+        } finally {
+            returLock.unlock();
+        }
+    }
+
+    private PrasyaratSetuju periksaSetujui(String id) {
+        ReturPenjualan r = returPenjualanRepository.findDetailById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Retur", id));
+
+        if (r.getStatus() != StatusRetur.MENUNGGU_PERSETUJUAN) {
+            throw new InvalidReturStatusException(r.getId(), r.getStatus());
+        }
+
+        TransaksiPenjualan t = r.getTransaksi();
+        if (t.getStatus() != StatusTransaksi.SELESAI) {
+            throw new LayananDitolakException("Transaksi " + t.getId() + " berstatus "
+                    + t.getStatus() + " sehingga retur tidak dapat disetujui");
+        }
+
+        for (DetailRetur d : r.getDetails()) {
+            DetailTransaksi dt = d.getDetailTransaksi();
+            long kumulatif = detailReturRepository.sumJumlahByDetailTransaksi(
+                    dt.getId(), List.of(StatusRetur.SELESAI, StatusRetur.MENUNGGU_PERSETUJUAN));
+            if (kumulatif > dt.getJumlah()) {
+                throw new LayananDitolakException("Retur " + dt.getNamaProduk()
+                        + " melebihi jumlah dibeli (" + kumulatif + " dari " + dt.getJumlah() + ")");
+            }
+        }
+        return new PrasyaratSetuju(t.getKlaimId(), t.getMetodePembayaran(), r.getTotalRefund());
+    }
+
+    private ReturResponseDTO simpanPersetujuan(String id, AuthUser user, Keputusan k) {
+        ReturPenjualan r = returPenjualanRepository.findWithLockById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Retur", id));
+        if (r.getStatus() != StatusRetur.MENUNGGU_PERSETUJUAN) {
+            throw new InvalidReturStatusException(r.getId(), r.getStatus());
+        }
+        periksaSetujui(id);
+
+        TransaksiPenjualan t = r.getTransaksi();
+        r.setStatus(StatusRetur.SELESAI);
+        r.setMetodeRefund(k.metode());
+        r.setKoreksiKlaimId(k.koreksiId());
+        r.setDiputuskanOleh(user.nama());
+        r.setTanggalKeputusan(LocalDateTime.now());
+
+        List<DetailRetur> baik = r.getDetails().stream()
+                .filter(d -> d.getKondisi() == KondisiBarang.BAIK)
+                .sorted(Comparator.comparing(d -> d.getDetailTransaksi().getProduk().getId()))
+                .toList();
+        for (DetailRetur d : baik) {
+            stokService.tambahStokDariRetur(
+                    t.getGerai(), d.getDetailTransaksi().getProduk(), d.getJumlah(), r.getId());
+        }
+        return ReturResponseDTO.fromEntity(returPenjualanRepository.save(r));
+    }
 }
