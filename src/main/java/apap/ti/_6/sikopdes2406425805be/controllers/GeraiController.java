@@ -1,5 +1,6 @@
 package apap.ti._6.sikopdes2406425805be.controllers;
 
+import apap.ti._6.sikopdes2406425805be.dto.common.ApiResponse;
 import apap.ti._6.sikopdes2406425805be.dto.gerai.GeraiCreateRequestDTO;
 import apap.ti._6.sikopdes2406425805be.dto.gerai.GeraiDetailResponseDTO;
 import apap.ti._6.sikopdes2406425805be.dto.gerai.GeraiResponseDTO;
@@ -34,15 +35,15 @@ public class GeraiController {
     }
 
     @GetMapping
-    public ResponseEntity<List<GeraiResponseDTO>> getAll(
+    public ResponseEntity<ApiResponse<List<GeraiResponseDTO>>> getAll(
             @RequestParam(required = false) String search,
             @RequestParam(required = false) String status) {
-        return ResponseEntity.ok(geraiService.getAll(search, status));
+        return ResponseEntity.ok(ApiResponse.ok("Daftar gerai berhasil diambil", geraiService.getAll(search, status)));
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<GeraiDetailResponseDTO> getDetail(@PathVariable String id) {
-        return ResponseEntity.ok(geraiService.getDetail(id));
+    public ResponseEntity<ApiResponse<GeraiDetailResponseDTO>> getDetail(@PathVariable String id) {
+        return ResponseEntity.ok(ApiResponse.ok("Detail gerai berhasil diambil", geraiService.getDetail(id)));
     }
 
     @RequireRole({Role.ADMIN, Role.PENGURUS})

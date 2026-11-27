@@ -31,7 +31,7 @@ public class InternalMutasiStokController {
 
         if (hasil.baru()) {
             return ResponseEntity.status(HttpStatus.CREATED).body(
-                    new ApiResponse<>(201, "Penerimaan barang berhasil dicatat", hasil.mutasi()));
+                    ApiResponse.created("Penerimaan barang berhasil dicatat", hasil.mutasi()));
         }
         return ResponseEntity.ok(
                 ApiResponse.ok("Penerimaan sudah pernah diproses sebelumnya", hasil.mutasi()));

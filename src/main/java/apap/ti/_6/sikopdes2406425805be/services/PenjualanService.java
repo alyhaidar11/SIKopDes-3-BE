@@ -64,7 +64,7 @@ public class PenjualanService {
 
     private final TransaksiPenjualanRepository transaksiPenjualanRepository;
     private final DetailTransaksiRepository detailTransaksiRepository;
-    private final AnggotaService anggotaService;
+
     private final GeraiService geraiService;
     private final ProdukService produkService;
     private final StokService stokService;
@@ -83,7 +83,6 @@ public class PenjualanService {
     public PenjualanService(
             TransaksiPenjualanRepository transaksiPenjualanRepository,
             DetailTransaksiRepository detailTransaksiRepository,
-            AnggotaService anggotaService,
             GeraiService geraiService,
             ProdukService produkService,
             StokService stokService,
@@ -95,7 +94,6 @@ public class PenjualanService {
             PlatformTransactionManager transactionManager) {
         this.transaksiPenjualanRepository = transaksiPenjualanRepository;
         this.detailTransaksiRepository = detailTransaksiRepository;
-        this.anggotaService = anggotaService;
         this.geraiService = geraiService;
         this.produkService = produkService;
         this.stokService = stokService;

@@ -19,7 +19,6 @@ import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
-import apap.ti._6.sikopdes2406425805be.dto.anggota.AnggotaResponseDTO;
 
 import java.net.URI;
 import java.util.ArrayList;
@@ -139,37 +138,4 @@ public class KeanggotaClient {
         return value == null || value.isNull() ? null : value.asString();
     }
 
-    public List<AnggotaResponseDTO> daftar(String search, Boolean aktif) {
-        UriComponentsBuilder builder = UriComponentsBuilder.fromUriString(baseUrl + "/api/internal/anggota");
-        if (search != null && !search.isBlank()) {
-            builder.queryParam("search", search.trim());
-        }
-        if (aktif != null) {
-            builder.queryParam("aktif", aktif);
-        }
-        URI uri = builder.build().encode().toUri();
-
-        JsonNode body = kirim(uri, HttpMethod.GET, null, false);
-        JsonNode data = body.has("data") ? body.get("data") : body;
-        if (data == null || !data.isArray()) {
-            throw new ServiceUnavailableException(PESAN_TIDAK_TERSEDIA);
-        }
-        List<AnggotaResponseDTO> hasil = new ArrayList<>();
-        for (JsonNode node : data) {
-            hasil.add(toResponse(node));
-        }
-        return hasil;
-    }
-
-    private AnggotaResponseDTO toResponse(JsonNode node) {
-        JsonNode aktif = node.get("aktif");
-        return new AnggotaResponseDTO(
-                teks(node, "id"),
-                teks(node, "nomorAnggota"),
-                teks(node, "nama"),
-                teks(node, "email"),
-                teks(node, "telepon"),
-                teks(node, "statusKeanggotaan"),
-                aktif != null && !aktif.isNull() && aktif.asBoolean());
-    }
 }

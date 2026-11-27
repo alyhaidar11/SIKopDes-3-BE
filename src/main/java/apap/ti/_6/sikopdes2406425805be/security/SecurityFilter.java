@@ -72,7 +72,6 @@ public class SecurityFilter extends OncePerRequestFilter {
     }
 
     private boolean apiKeyValid(String header) {
-        // MessageDigest.isEqual = perbandingan waktu-konstan
         return header != null && MessageDigest.isEqual(apiKey, header.getBytes(StandardCharsets.UTF_8));
     }
 
