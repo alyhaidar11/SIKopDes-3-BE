@@ -2,6 +2,10 @@ stages:
   - build
   - deploy
 
+default:
+  tags:
+    - aws-runner
+
 variables:
   STORAGE_DRIVER: vfs
   BUILDAH_FORMAT: docker
