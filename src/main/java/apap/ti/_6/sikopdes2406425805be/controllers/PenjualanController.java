@@ -4,7 +4,6 @@ import apap.ti._6.sikopdes2406425805be.dto.penjualan.PembatalanPenjualanRequestD
 import apap.ti._6.sikopdes2406425805be.dto.penjualan.PenjualanCreateRequestDTO;
 import apap.ti._6.sikopdes2406425805be.dto.penjualan.PenjualanDetailResponseDTO;
 import apap.ti._6.sikopdes2406425805be.dto.penjualan.PenjualanResponseDTO;
-import apap.ti._6.sikopdes2406425805be.dto.penjualan.ReturTersediaResponseDTO;
 import apap.ti._6.sikopdes2406425805be.dto.statistik.PenjualanStatistikResponseDTO;
 import apap.ti._6.sikopdes2406425805be.services.PenjualanService;
 import apap.ti._6.sikopdes2406425805be.services.StatistikService;
