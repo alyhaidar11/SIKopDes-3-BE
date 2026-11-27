@@ -101,4 +101,26 @@ public interface ReturPenjualanRepository
             @Param("anggotaIds") java.util.Collection<String> anggotaIds,
             @Param("start") LocalDateTime start,
             @Param("end") LocalDateTime end);
+
+    @Query("""
+            select count(r), coalesce(sum(r.totalRefund), 0L)
+            from ReturPenjualan r
+            where r.status = :status
+            and r.tanggalRetur >= :start and r.tanggalRetur < :end
+            and (cast(:geraiId as string) is null or r.transaksi.gerai.id = :geraiId)
+            """)
+    List<Object[]> countAndSumByPeriode(
+            @Param("status") StatusRetur status,
+            @Param("start") LocalDateTime start,
+            @Param("end") LocalDateTime end,
+            @Param("geraiId") String geraiId);
+
+    @Query("""
+            select count(r) from ReturPenjualan r
+            where r.status = :status
+            and (cast(:geraiId as string) is null or r.transaksi.gerai.id = :geraiId)
+            """)
+    long countByStatusAndGerai(
+            @Param("status") StatusRetur status,
+            @Param("geraiId") String geraiId);
 }

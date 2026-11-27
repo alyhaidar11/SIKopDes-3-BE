@@ -2,64 +2,21 @@ package apap.ti._6.sikopdes2406425805be.dto.dashboard;
 
 import apap.ti._6.sikopdes2406425805be.models.StokGerai;
 
-public class StokTerendahResponseDTO {
+public record StokTerendahResponseDTO(
+        String geraiId,
+        String kodeGerai,
+        String namaGerai,
+        String produkId,
+        String namaProduk,
+        Integer jumlah) {
 
-    private String namaGerai;
-    private String kodeProduk;
-    private String namaProduk;
-    private Integer jumlah;
-
-    public StokTerendahResponseDTO() {
-    }
-
-    public StokTerendahResponseDTO(
-            String namaGerai,
-            String kodeProduk,
-            String namaProduk,
-            Integer jumlah) {
-        this.namaGerai = namaGerai;
-        this.kodeProduk = kodeProduk;
-        this.namaProduk = namaProduk;
-        this.jumlah = jumlah;
-    }
-
-    public static StokTerendahResponseDTO fromEntity(StokGerai stok) {
+    public static StokTerendahResponseDTO fromEntity(StokGerai s) {
         return new StokTerendahResponseDTO(
-                stok.getGerai().getNama(),
-                stok.getProduk().getKodeProduk(),
-                stok.getProduk().getNama(),
-                stok.getJumlah());
-    }
-
-    public String getNamaGerai() {
-        return namaGerai;
-    }
-
-    public void setNamaGerai(String namaGerai) {
-        this.namaGerai = namaGerai;
-    }
-
-    public String getKodeProduk() {
-        return kodeProduk;
-    }
-
-    public void setKodeProduk(String kodeProduk) {
-        this.kodeProduk = kodeProduk;
-    }
-
-    public String getNamaProduk() {
-        return namaProduk;
-    }
-
-    public void setNamaProduk(String namaProduk) {
-        this.namaProduk = namaProduk;
-    }
-
-    public Integer getJumlah() {
-        return jumlah;
-    }
-
-    public void setJumlah(Integer jumlah) {
-        this.jumlah = jumlah;
+                s.getGerai().getId(),
+                s.getGerai().getKodeGerai(),
+                s.getGerai().getNama(),
+                s.getProduk().getId(),
+                s.getProduk().getNama(),
+                s.getJumlah());
     }
 }
