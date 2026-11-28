@@ -7,6 +7,8 @@ public class OmzetPeriodeResponseDTO {
     private long totalOmzet;
     private long nilaiRetur;
     private long omzetBersih;
+    private long omzetTunai;
+    private long omzetTempo;
 
     public OmzetPeriodeResponseDTO() {
     }
@@ -15,17 +17,15 @@ public class OmzetPeriodeResponseDTO {
         this(periode, nomorPeriode, totalOmzet, 0L, totalOmzet);
     }
 
-    public OmzetPeriodeResponseDTO(
-            String periode,
-            int nomorPeriode,
-            long totalOmzet,
-            long nilaiRetur,
-            long omzetBersih) {
+    public OmzetPeriodeResponseDTO(String periode, int nomorPeriode,
+            long omzetTunai, long omzetTempo, long nilaiRetur) {
         this.periode = periode;
         this.nomorPeriode = nomorPeriode;
-        this.totalOmzet = totalOmzet;
+        this.omzetTunai = omzetTunai;
+        this.omzetTempo = omzetTempo;
+        this.totalOmzet = omzetTunai + omzetTempo;
         this.nilaiRetur = nilaiRetur;
-        this.omzetBersih = omzetBersih;
+        this.omzetBersih = this.totalOmzet - nilaiRetur;
     }
 
     public String getPeriode() { return periode; }
@@ -42,4 +42,10 @@ public class OmzetPeriodeResponseDTO {
 
     public long getOmzetBersih() { return omzetBersih; }
     public void setOmzetBersih(long omzetBersih) { this.omzetBersih = omzetBersih; }
+
+    public long getOmzetTunai() { return omzetTunai; }
+    public void setOmzetTunai(long omzetTunai) { this.omzetTunai = omzetTunai; }
+
+    public long getOmzetTempo() { return omzetTempo; }
+    public void setOmzetTempo(long omzetTempo) { this.omzetTempo = omzetTempo; }
 }

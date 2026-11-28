@@ -89,12 +89,21 @@ public class StatistikService {
         ProdukTerlarisResponseDTO produkTerlaris =
                 limaProdukTerlaris.isEmpty() ? null : limaProdukTerlaris.get(0);
 
-        long[] omzetPerBulan = new long[12];
-        for (Object[] row : transaksiPenjualanRepository.sumTotalPerBulan(status, start, end, geraiFilter)) {
-            omzetPerBulan[((Number) row[0]).intValue() - 1] = ((Number) row[1]).longValue();
+        long[] tunaiPerBulan = new long[12];
+        for (Object[] row : transaksiPenjualanRepository.sumTotalPerBulanAndMetode(
+                status, MetodePembayaran.TUNAI, start, end, geraiFilter)) {
+            tunaiPerBulan[((Number) row[0]).intValue() - 1] = ((Number) row[1]).longValue();
         }
+
+        long[] tempoPerBulan = new long[12];
+        for (Object[] row : transaksiPenjualanRepository.sumTotalPerBulanAndMetode(
+                status, MetodePembayaran.TEMPO, start, end, geraiFilter)) {
+            tempoPerBulan[((Number) row[0]).intValue() - 1] = ((Number) row[1]).longValue();
+        }
+
         long[] returPerBulan = new long[12];
-        for (Object[] row : returPenjualanRepository.sumTotalRefundPerBulan(statusRetur, start, end, geraiFilter)) {
+        for (Object[] row : returPenjualanRepository.sumTotalRefundPerBulan(
+                statusRetur, start, end, geraiFilter)) {
             returPerBulan[((Number) row[0]).intValue() - 1] = ((Number) row[1]).longValue();
         }
 
@@ -109,24 +118,26 @@ public class StatistikService {
                 omzetBersih,
                 produkTerlaris,
                 limaProdukTerlaris,
-                buildPeriode(bulanan, omzetPerBulan, returPerBulan));
+                buildPeriode(bulanan, tunaiPerBulan, tempoPerBulan, returPerBulan));
     }
 
     private List<OmzetPeriodeResponseDTO> buildPeriode(
-            boolean bulanan, long[] omzetPerBulan, long[] returPerBulan) {
+            boolean bulanan, long[] tunaiPerBulan, long[] tempoPerBulan, long[] returPerBulan) {
         int jumlahPeriode = bulanan ? 12 : 4;
         int bulanPerPeriode = bulanan ? 1 : 3;
 
         List<OmzetPeriodeResponseDTO> hasil = new ArrayList<>();
         for (int p = 0; p < jumlahPeriode; p++) {
-            long omzet = 0L;
+            long tunai = 0L;
+            long tempo = 0L;
             long retur = 0L;
             for (int b = p * bulanPerPeriode; b < (p + 1) * bulanPerPeriode; b++) {
-                omzet += omzetPerBulan[b];
+                tunai += tunaiPerBulan[b];
+                tempo += tempoPerBulan[b];
                 retur += returPerBulan[b];
             }
             String label = bulanan ? NAMA_BULAN[p] : "Triwulan " + (p + 1);
-            hasil.add(new OmzetPeriodeResponseDTO(label, p + 1, omzet, retur, omzet - retur));
+            hasil.add(new OmzetPeriodeResponseDTO(label, p + 1, tunai, tempo, retur));
         }
         return hasil;
     }
