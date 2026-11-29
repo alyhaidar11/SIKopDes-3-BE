@@ -10,6 +10,10 @@ public interface KeanggotaClient {
 
     List<AnggotaRefDTO> cari(String search);
 
+    default List<AnggotaRefDTO> cari(String search, Boolean aktif) {
+        return cari(search);
+    }
+
     Map<String, AnggotaRefDTO> batch(Collection<String> ids);
 
     AnggotaRefDTO detail(String anggotaId);

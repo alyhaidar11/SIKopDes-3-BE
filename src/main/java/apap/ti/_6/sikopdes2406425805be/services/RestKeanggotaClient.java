@@ -27,6 +27,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 @Component
 public class RestKeanggotaClient implements KeanggotaClient {
@@ -60,8 +61,14 @@ public class RestKeanggotaClient implements KeanggotaClient {
 
     /** GET /api/internal/anggota?search=... */
     public List<AnggotaRefDTO> cari(String search) {
+        return cari(search, null);
+    }
+
+    /** GET /api/internal/anggota?search=...&aktif=... */
+    public List<AnggotaRefDTO> cari(String search, Boolean aktif) {
         URI uri = UriComponentsBuilder.fromUriString(baseUrl + "/api/internal/anggota")
-                .queryParam("search", search)
+                .queryParamIfPresent("search", Optional.ofNullable(search))
+                .queryParamIfPresent("aktif", Optional.ofNullable(aktif))
                 .build()
                 .encode()
                 .toUri();

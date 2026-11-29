@@ -82,6 +82,19 @@ class RestKeanggotaClientTest {
     }
 
     @Test
+    void forwardsActiveFilterToKd1InternalEndpoint() {
+        when(restTemplate.exchange(any(URI.class), eq(HttpMethod.GET), any(HttpEntity.class), eq(JsonNode.class)))
+                .thenReturn(ResponseEntity.ok(json("{\"data\":[]}")));
+
+        assertEquals(List.of(), client.cari("Ani", true));
+
+        assertRequest(
+                "http://keanggotaan.test/api/internal/anggota?search=Ani&aktif=true",
+                HttpMethod.GET,
+                null);
+    }
+
+    @Test
     void batchReturnsEmptyWithoutRequestForNullOrEmptyIds() {
         assertEquals(Map.of(), client.batch(null));
         assertEquals(Map.of(), client.batch(List.of()));
